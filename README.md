@@ -52,3 +52,12 @@ A unified collection of custom macOS desktop security & telemetry utilities, cro
 
 4. **Launch the 6-System Master Command Hub:**
    python3 hub.py
+
+### Mission Command Order Suite (`Order.py` & `mission_orders.html`)
+A dual-mode (100% air-gapped offline + Gemini 2.5 Flash AI Co-Pilot) military operations order generator built in Python (Flet Material 3) and standalone HTML5, engineered to enforce **ATP 5-0 / FM 6-0** 5-paragraph doctrinal compliance.
+
+* **Multi-Format Doctrinal Support:** Generates **WARNORD**, **PLANORD**, **OPORD**, **TASKORD**, and **FRAGORD** directives with dynamic doctrinal guidance and a one-click `FRAGORD "No Change"` template.
+* **Automated 5 Ws & Doctrinal Audit Engine:** Enforces full **5 Ws** (*Who, What, When, Where, Why*) across both **Paragraph 2 (Mission)** and **Paragraph 3c (Tasks to Subordinate Units)**, alongside a 7-point compliance check (Zulu DTG validation, Commander's Intent sub-elements, PACE communications plan, and authentication blocks).
+* **Gemini 2.5 Flash Co-Pilot:** Expands rough commander/staff scratchpad notes into structured 5-paragraph orders while keeping offline mode 100% network-independent for OPSEC-sensitive environments.
+* **Multi-Format Staffing Exports:** Outputs formatted **Microsoft Word (`.docx`)** files with standard military margins and typography, plain-text message traffic (`.txt`), and zero-dependency print/PDF-ready **HTML** files.
+* **Master Command Hub Integration:** Wired directly into `hub_flet.py` alongside `CyberGuard AI`, `CloudGuard AI`, and `J.A.R.V.I.S.`.

@@ -10,6 +10,7 @@ BASE_DIR = "/Users/richardlung/Documents/Python"
 PY = "/usr/local/bin/python3"
 
 SYSTEMS = [
+    ("Mission Command Orders", "ATP 5-0 / FM 6-0 WARNORD, OPORD, TASKORD & FRAGORD Suite", "Order.py", ft.Icons.MILITARY_TECH, "#22C55E", "desktop"),
     ("CyberGuard AI (Flet M3)", "1s ARP Subnet & Port Vulnerability Auditor", "cyber_guard_flet.py", ft.Icons.SHIELD, "#38BDF8", "desktop"),
     ("J.A.R.V.I.S. v2.1", "Native Gemini Audio Voice Desk Console", "jarvis_desk.py", ft.Icons.MIC, "#10B981", "desktop"),
     ("Network Command v2.1", "Live Packet Sniffer & Speed Diagnostics", "scanner.py", ft.Icons.RADAR, "#F59E0B", "desktop"),
