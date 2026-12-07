@@ -1,1 +1,15 @@
 clock_config.json
+__pycache__/
+*.py[cod]
+*.db
+WARNORD_*.docx
+WARNORD_*.txt
+PLANORD_*.docx
+PLANORD_*.txt
+OPORD_*.docx
+OPORD_*.txt
+TASKORD_*.docx
+TASKORD_*.txt
+FRAGORD_*.docx
+FRAGORD_*.txt
+.DS_Store
