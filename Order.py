@@ -1,5 +1,8 @@
 import datetime
+from zoneinfo import ZoneInfo
 import os
+import re
+import subprocess
 import traceback
 import flet as ft
 from docx import Document
@@ -111,6 +114,79 @@ def main(page: ft.Page):
         def refresh_preview(e=None):
             doctrine_banner.value = DOCTRINE_GUIDANCE.get(selected_type.value, "")
             preview_box.value = build_order_text()
+            page.update()
+
+        def parse_and_load_order(raw_text: str):
+            def extract_block(start_pat, end_pats):
+                m_start = re.search(start_pat, raw_text, re.MULTILINE)
+                if not m_start:
+                    return None
+                sub = raw_text[m_start.end():]
+                end_idx = len(sub)
+                for ep in end_pats:
+                    m_end = re.search(ep, sub, re.MULTILINE)
+                    if m_end and m_end.start() < end_idx:
+                        end_idx = m_end.start()
+                return sub[:end_idx].strip()
+
+            lines = [l.strip() for l in raw_text.splitlines() if l.strip()]
+            for i, line in enumerate(lines):
+                if line.startswith("Copy ") and i + 1 < len(lines):
+                    hq.value = lines[i + 1]
+                if line.startswith("DTG:"):
+                    dtg.value = line.replace("DTG:", "").strip()
+                m_hdr = re.match(r"^(WARNORD|PLANORD|OPORD|TASKORD|FRAGORD)\s+([^\s(]+)(?:\s*\(([^)]+)\))?", line)
+                if m_hdr:
+                    selected_type.value = m_hdr.group(1)
+                    order_num.value = m_hdr.group(2)
+                    if m_hdr.group(3):
+                        op_name.value = m_hdr.group(3)
+
+            mapping = [
+                (refs, r"^References:\s*", [r"^Time Zone Used Throughout"]),
+                (tz, r"^Time Zone Used Throughout the Order:\s*", [r"^Task Organization:"]),
+                (task_org, r"^Task Organization:\s*", [r"^1\.\s*SITUATION\."]),
+                (sit_area, r"^\s*a\.\s*Area of Interest / Operations\.\s*", [r"^\s*b\.\s*Enemy"]),
+                (sit_enemy, r"^\s*b\.\s*Enemy / Threat Forces\.\s*", [r"^\s*c\.\s*Friendly"]),
+                (sit_friendly, r"^\s*c\.\s*Friendly Forces\.\s*", [r"^\s*d\.\s*Attachments"]),
+                (sit_attach, r"^\s*d\.\s*Attachments and Detachments\.\s*", [r"^2\.\s*MISSION\."]),
+                (mission, r"^2\.\s*MISSION\.\s*", [r"^3\.\s*EXECUTION\."]),
+                (cmd_intent, r"^\s*a\.\s*Commander's Intent\.\s*", [r"^\s*b\.\s*Concept of Operations"]),
+                (conops, r"^\s*b\.\s*Concept of Operations\.\s*", [r"^\s*c\.\s*Tasks to Subordinate"]),
+                (sub_tasks, r"^\s*c\.\s*Tasks to Subordinate Units\.\s*", [r"^\s*d\.\s*Coordinating Instructions"]),
+                (coord_inst, r"^\s*d\.\s*Coordinating Instructions\.\s*", [r"^4\.\s*SUSTAINMENT\."]),
+                (sustainment, r"^4\.\s*SUSTAINMENT\.\s*", [r"^5\.\s*COMMAND AND SIGNAL\."]),
+                (command_field, r"^\s*a\.\s*Command\.\s*", [r"^\s*b\.\s*Signal\."]),
+                (signal_field, r"^\s*b\.\s*Signal\.\s*", [r"^ACKNOWLEDGE:"]),
+                (cdr_sig, r"^ACKNOWLEDGE:\s*", [r"^OFFICIAL:"]),
+                (auth_block, r"^OFFICIAL:\s*", [r"^(UNCLASSIFIED|CUI)"]),
+            ]
+            for ctrl, s_pat, e_pats in mapping:
+                val = extract_block(s_pat, e_pats)
+                if val is not None:
+                    ctrl.value = val
+
+            doctrine_banner.value = DOCTRINE_GUIDANCE.get(selected_type.value, "")
+            preview_box.value = raw_text.strip()
+
+        def load_saved_order(e):
+            try:
+                script = (
+                    'POSIX path of (choose file with prompt "Select a saved Mission Command Order (.txt):" '
+                    'of type {"public.plain-text", "txt"} default location POSIX file "/Users/richardlung/Documents/Python")'
+                )
+                res = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+                file_path = res.stdout.strip()
+                if not file_path:
+                    return
+                with open(file_path, "r", encoding="utf-8") as f:
+                    content = f.read()
+                parse_and_load_order(content)
+                status_text.value = f"Loaded {os.path.basename(file_path)}! Click 'FRAGORD No-Change' to issue a fragmentary update."
+                status_text.color = ft.Colors.GREEN_300
+            except Exception as ex:
+                status_text.value = f"Load error: {ex}"
+                status_text.color = ft.Colors.RED_300
             page.update()
 
         def apply_fragord(e):
@@ -227,13 +303,99 @@ def main(page: ft.Page):
             ft.Row([cdr_sig, auth_block]),
         ])
 
+        # --- ZULU / LOCAL DTG & H-HOUR TIMELINE CALCULATOR ---
+        local_tz = ZoneInfo("America/New_York")
+        default_local_str = datetime.datetime.now(local_tz).strftime("%Y-%m-%d %H:%M")
+        local_time_in = ft.TextField(label="Local Time (YYYY-MM-DD HH:MM)", value=default_local_str, width=210)
+        zulu_dtg_in = ft.TextField(label="Zulu DTG (DDHHMMZMONYY)", value=now_dtg(), width=195)
+        calc_status = ft.Text("Timezone: America/New_York (EST/EDT) <-> UTC (Z)", size=12, color=ft.Colors.CYAN_200)
+
+        def local_to_zulu(e=None):
+            try:
+                naive = datetime.datetime.strptime(local_time_in.value.strip(), "%Y-%m-%d %H:%M")
+                aware_local = naive.replace(tzinfo=local_tz)
+                aware_utc = aware_local.astimezone(datetime.timezone.utc)
+                zulu_dtg_in.value = aware_utc.strftime("%d%H%MZ%b%y").upper()
+                calc_status.value = f"{aware_local.strftime('%Y-%m-%d %H:%M %Z')}  ==>  {zulu_dtg_in.value}"
+                calc_status.color = ft.Colors.GREEN_300
+            except Exception as ex:
+                calc_status.value = f"Format error (use YYYY-MM-DD HH:MM): {ex}"
+                calc_status.color = ft.Colors.AMBER_300
+            page.update()
+
+        def zulu_to_local(e=None):
+            try:
+                s = zulu_dtg_in.value.strip().upper().replace("Z", "")
+                dt_utc = datetime.datetime.strptime(s, "%d%H%M%b%y").replace(tzinfo=datetime.timezone.utc)
+                dt_loc = dt_utc.astimezone(local_tz)
+                local_time_in.value = dt_loc.strftime("%Y-%m-%d %H:%M")
+                calc_status.value = f"{zulu_dtg_in.value.strip().upper()}  ==>  {dt_loc.strftime('%Y-%m-%d %H:%M %Z')}"
+                calc_status.color = ft.Colors.GREEN_300
+            except Exception as ex:
+                calc_status.value = f"DTG format error (use DDHHMMZMONYY): {ex}"
+                calc_status.color = ft.Colors.AMBER_300
+            page.update()
+
+        def apply_dtg_to_order(e):
+            dtg.value = zulu_dtg_in.value.strip().upper()
+            refresh_preview()
+            status_text.value = f"Updated Order DTG to {dtg.value}"
+            status_text.color = ft.Colors.GREEN_300
+            page.update()
+
+        def insert_hh_timeline(e):
+            try:
+                s = zulu_dtg_in.value.strip().upper().replace("Z", "")
+                h_utc = datetime.datetime.strptime(s, "%d%H%M%b%y").replace(tzinfo=datetime.timezone.utc)
+                milestones = [
+                    (-24, "Issue WARNORD / Initiate Troop Leading Procedures"),
+                    (-12, "Complete OPORD Brief & Subordinate Backbriefs"),
+                    (-4,  "Conduct PCC/PCIs & PACE Communications Check"),
+                    (-1,  "Earliest Time of Move / Positioning Complete"),
+                    (0,   "H-HOUR: Commence Primary Mission Execution"),
+                    (4,   "Submit Initial SITREP / AAR Roll-Up to HQ"),
+                ]
+                lines = ["\n- Synchronized Mission Timeline (Zulu / Local):"]
+                for offset, label in milestones:
+                    t_u = h_utc + datetime.timedelta(hours=offset)
+                    t_l = t_u.astimezone(local_tz)
+                    tag = f"H{offset:+d}h" if offset != 0 else "H-HOUR"
+                    lines.append(f"  * {tag:<6} | {t_u.strftime('%d%H%MZ%b%y').upper()} ({t_l.strftime('%H:%M %Z')}): {label}")
+                coord_inst.value = coord_inst.value.rstrip() + "\n" + "\n".join(lines)
+                refresh_preview()
+                status_text.value = "Inserted H-Hour backward-planning timeline into Para 3d!"
+                status_text.color = ft.Colors.GREEN_300
+            except Exception as ex:
+                status_text.value = f"Enter valid H-Hour Zulu DTG first: {ex}"
+                status_text.color = ft.Colors.AMBER_300
+            page.update()
+
+        dtg_calc_card = ft.Container(
+            bgcolor=ft.Colors.BLUE_GREY_900,
+            border_radius=8,
+            padding=12,
+            content=ft.Column([
+                ft.Text("Zulu / Local DTG & H-Hour Timeline Calculator", weight=ft.FontWeight.BOLD, size=14, color=ft.Colors.CYAN_300),
+                ft.Row([local_time_in, zulu_dtg_in], wrap=True),
+                calc_status,
+                ft.Row([
+                    ft.OutlinedButton("Local -> Zulu", on_click=local_to_zulu),
+                    ft.OutlinedButton("Zulu -> Local", on_click=zulu_to_local),
+                    ft.OutlinedButton("Set Order DTG", on_click=apply_dtg_to_order),
+                    ft.OutlinedButton("Insert H-Hour Timeline (Para 3d)", icon=ft.Icons.SCHEDULE, on_click=insert_hh_timeline),
+                ], wrap=True),
+            ], spacing=8),
+        )
+
         right_col = ft.Column(expand=True, controls=[
             ft.Text("2. Gemini AI Co-Pilot, Audit & Export", size=18, weight=ft.FontWeight.BOLD),
+            dtg_calc_card,
             api_key_input,
             rough_notes,
             ft.Row([
                 ft.Button("Draft with Gemini AI", icon=ft.Icons.AUTO_AWESOME, on_click=generate_with_gemini),
                 ft.OutlinedButton("Doctrinal Audit", icon=ft.Icons.FACT_CHECK, on_click=run_doctrinal_audit),
+                ft.OutlinedButton("Load Saved Order (.TXT)", icon=ft.Icons.FOLDER_OPEN, on_click=load_saved_order),
                 ft.OutlinedButton("FRAGORD No-Change", on_click=apply_fragord),
                 ft.OutlinedButton("Export .DOCX / .TXT / .HTML", icon=ft.Icons.SAVE, on_click=export_all_formats),
             ], wrap=True),
