@@ -171,12 +171,17 @@ def main(page: ft.Page):
 
         def load_saved_order(e):
             try:
-                script = (
-                    'POSIX path of (choose file with prompt "Select a saved Mission Command Order (.txt):" '
-                    'of type {"public.plain-text", "txt"} default location POSIX file "/Users/richardlung/Documents/Python")'
+                import tkinter as tk
+                from tkinter import filedialog
+                root = tk.Tk()
+                root.withdraw()
+                root.attributes("-topmost", True)
+                file_path = filedialog.askopenfilename(
+                    title="Select a saved Mission Command Order (.txt)",
+                    initialdir=os.path.dirname(os.path.abspath(__file__)),
+                    filetypes=[("Text Orders", "*.txt"), ("All Files", "*.*")],
                 )
-                res = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
-                file_path = res.stdout.strip()
+                root.destroy()
                 if not file_path:
                     return
                 with open(file_path, "r", encoding="utf-8") as f:
@@ -225,7 +230,7 @@ def main(page: ft.Page):
             page.update()
 
         def export_all_formats(e):
-            base_dir = "/Users/richardlung/Documents/Python"
+            base_dir = os.path.dirname(os.path.abspath(__file__))
             os.makedirs(base_dir, exist_ok=True)
             stem = f"{selected_type.value}_{order_num.value.strip()}"
             txt_path = os.path.join(base_dir, f"{stem}.txt")
