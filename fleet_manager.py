@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sqlite3
+import urllib.request
 import altair as alt
 import pandas as pd
 import streamlit as st
@@ -179,6 +180,26 @@ def load_fleet_df() -> pd.DataFrame:
     ]
     return pd.DataFrame(rows, columns=cols)
 
+def decode_vin_nhtsa(vin: str) -> dict:
+    clean_vin = re.sub(r"[^A-HJ-NPR-Z0-9]", "", vin.upper())
+    if len(clean_vin) != 17:
+        return {}
+    try:
+        url = f"https://dot.gov{clean_vin}?format=json"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            res = (data.get("Results") or [{}])[0]
+            return {
+                "vin": clean_vin,
+                "year": str(res.get("ModelYear") or "").strip(),
+                "make": str(res.get("Make") or "").strip().title(),
+                "model": str(res.get("Model") or "").strip(),
+                "trim": str(res.get("Trim") or "").strip(),
+            }
+    except Exception:
+        return {"vin": clean_vin}
+
 def extract_vin_from_image(pil_img):
     api_key = get_secret("GEMINI_API_KEY")
     if not api_key:
@@ -191,19 +212,46 @@ def extract_vin_from_image(pil_img):
         "(windshield sticker, door jamb label, or barcode text). Also decode its standard year, make, and model if recognizable. "
         'Return ONLY valid JSON with keys: {"vin": "", "year": "", "make": "", "model": "", "trim": ""}.'
     )
+
+    candidate_models = []
+    try:
+        for m in client.models.list():
+            name = getattr(m, "name", "")
+            methods = getattr(m, "supported_generation_methods", []) or []
+            if "gemini" in name.lower() and (not methods or "generateContent" in methods):
+                if not any(x in name.lower() for x in ["embedding", "aqa", "imagen", "veo", "tts", "audio", "robotics", "computer-use"]):
+                    candidate_models.append(name.replace("models/", ""))
+    except Exception:
+        pass
+
+    priority = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-flash-latest"]
+    ordered = [m for m in priority if m in candidate_models] + [m for m in candidate_models if m not in priority]
+    if not ordered:
+        ordered = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"]
+
     last_err = None
-    for model_name in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"]:
+    for model_name in ordered[:5]:
         try:
             resp = client.models.generate_content(model=model_name, contents=[img_rgb, prompt])
             raw = resp.text.strip()
             m = re.search(r"\{.*\}", raw, re.DOTALL)
-            if m:
-                return json.loads(m.group(0))
-            return {"vin": "", "year": "", "make": "", "model": "", "trim": ""}
+            parsed = json.loads(m.group(0)) if m else {}
+            vin_val = re.sub(r"[^A-HJ-NPR-Z0-9]", "", str(parsed.get("vin", "")).upper())
+            if len(vin_val) == 17:
+                nhtsa = decode_vin_nhtsa(vin_val)
+                return {
+                    "vin": vin_val,
+                    "year": parsed.get("year") or nhtsa.get("year", ""),
+                    "make": parsed.get("make") or nhtsa.get("make", ""),
+                    "model": parsed.get("model") or nhtsa.get("model", ""),
+                    "trim": parsed.get("trim") or nhtsa.get("trim", ""),
+                }
+            return parsed
         except Exception as ex:
-            last_err = ex
+            last_err = f"[{model_name}] {ex}"
             continue
-    raise Exception(f"Gemini vision call failed: {last_err}")
+    raise Exception(f"All Gemini vision models failed. Last error: {last_err}")
+
 def build_receipt_html(row, agency_name="ABOSI CAR RENTALS") -> str:
     days = int(row["Days"] or 1)
     rate = float(row["Daily_Rate"] or 0.0)
