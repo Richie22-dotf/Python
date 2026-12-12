@@ -62,11 +62,10 @@ A dual-mode (100% air-gapped offline + Gemini 2.5 Flash AI Co-Pilot) military op
 * **Multi-Format Staffing Exports:** Outputs formatted **Microsoft Word (`.docx`)** files with standard military margins and typography, plain-text message traffic (`.txt`), and zero-dependency print/PDF-ready **HTML** files.
 * **Master Command Hub Integration:** Wired directly into `hub_flet.py` alongside `CyberGuard AI`, `CloudGuard AI`, and `J.A.R.V.I.S.`.
 
-### ABOSI CAR RENTALS • Fleet Command & Analytics (`fleet_manager.py`)
-A full-stack fleet inventory, rental tracking, and receipt generation platform built with **Python**, **Streamlit**, **SQLite (`fleet_inventory.db`)**, **Altair**, and **Gemini Vision AI**.
+### ABOSI CAR RENTALS • Cloud Fleet Command & Analytics (`fleet_manager.py`)
+A full-stack, mobile-ready fleet inventory, rental tracking, and receipt generation platform built with **Python**, **Streamlit**, **Supabase PostgreSQL**, **SQLite**, **Altair**, **Google Gemini 2.5 Flash**, and the **NHTSA vPIC API**.
 
-* **Persistent SQLite Inventory Database:** Auto-initializes and migrates a local relational database (`fleet_inventory.db`) tracking VIN, Year/Make/Model/Trim, Color, License Plate, Odometer Mileage, Daily Rate, Rental Status, Renter Name, Duration, and Expected Return Date, with one-click CSV backup export.
-* **AI-Powered VIN Photo Scanner:** Integrates **Google Gemini Vision** to extract 17-character VINs and auto-decode vehicle year, make, and model directly from windshield or door-jamb photos.
-* **Interactive Visual Telemetry Dashboard:** Features live KPI metric cards (Total Fleet, Utilization %, Daily Run Rate, Open Contract Value) paired with **Altair** donut and stacked bar charts breaking down status mix, make distribution, and revenue potential.
-* **Seamless Multi-Field Search & Check-In/Out:** Instant filtering across full or partial VINs, license plates, vehicle makes/models, and active renters, with automated return-date and rental-total calculation.
-* **Branded Printable Rental Receipts:** Generates clean, print/PDF-ready **ABOSI CAR RENTALS** customer rental agreements and receipts complete with receipt numbers, odometer logs, duration, itemized totals, and signature blocks.
+* **Dual-Engine Cloud & Local Persistence:** Connects to **Supabase PostgreSQL** (`psycopg2` over IPv4 Session Pooler) for real-time cross-device sync between iPhone and desktop, with automatic fallback to local **SQLite (`fleet_inventory.db`)** and one-click CSV backup exports.
+* **iPhone Camera & Batch HEIC VIN Scanner:** Supports live mobile camera capture (`st.camera_input`) and multi-photo `.HEIC`/`.JPG`/`.PNG` uploads (`pillow-heif`), pairing **Gemini 2.5 Flash Vision** with the official **NHTSA vPIC Vehicle API** to decode and auto-save 17-character VINs.
+* **Interactive Altair Visual Telemetry:** Displays executive KPIs (Total Fleet, Utilization %, Daily Run Rate, Open Contract Value) alongside interactive **Altair** donut and stacked bar charts breaking down fleet status, make distribution, and daily revenue potential.
+* **Seamless Search, Check-In/Out & Printable Receipts:** Instant filtering across full or partial VINs, license plates, makes/models, and active renters, plus automated return-date calculations and print/PDF-ready **ABOSI CAR RENTALS** customer rental receipts.
