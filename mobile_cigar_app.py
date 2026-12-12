@@ -70,14 +70,17 @@ def _ensure_humidor_schema(conn):
             rating INTEGER DEFAULT 5,
             personal_notes TEXT DEFAULT '',
             price_range TEXT DEFAULT '',
+            wrapper_color TEXT DEFAULT '',
+            shape_vitola TEXT DEFAULT '',
             updated_at TEXT DEFAULT ''
         )
         """
     )
-    try:
-        c.execute("ALTER TABLE fointein_humidor ADD COLUMN price_range TEXT DEFAULT ''")
-    except Exception:
-        pass
+    for col_name in ["price_range", "wrapper_color", "shape_vitola"]:
+        try:
+            c.execute(f"ALTER TABLE fointein_humidor ADD COLUMN {col_name} TEXT DEFAULT ''")
+        except Exception:
+            pass
     conn.commit()
 
 def get_humidor_conn():
@@ -94,11 +97,11 @@ def get_humidor_conn():
     return conn
 
 STARTER_CIGARS = {
-    "INCH Nicaragua No. 60": {"price_range": "$12 – $15 / stick", "brand": "E.P. Carrillo", "origin": "Nicaragua", "wrapper": "Nicaraguan Habano", "binder": "Nicaraguan", "filler": "Nicaraguan", "strength": 85, "strength_label": "Medium-Full to Full", "notes": "Bold black pepper, dark espresso, rich leather, and toasted cedar.", "pairing": "Barrel-Proof Bourbon or Double Espresso", "qty": 2, "rating": 5, "personal_notes": ""},
-    "New World by AJ Fernandez": {"price_range": "$10 – $13 / stick", "brand": "AJ Fernandez", "origin": "Nicaragua", "wrapper": "Nicaraguan Oscuro", "binder": "Nicaraguan Jalapa", "filler": "Nicaraguan", "strength": 88, "strength_label": "Full-Bodied", "notes": "Dark cocoa, roasted coffee beans, rich earth, and signature AJ pepper.", "pairing": "Single Malt Scotch or Espresso", "qty": 3, "rating": 5, "personal_notes": ""},
-    "Ashton VSG Sorcerer": {"price_range": "$16 – $20 / stick", "brand": "Ashton", "origin": "Dominican Republic", "wrapper": "Ecuadorian Sumatra", "binder": "Dominican", "filler": "Dominican", "strength": 90, "strength_label": "Full-Bodied", "notes": "Rich cedar, espresso, dark chocolate, warm leather, and bold spice.", "pairing": "XO Cognac, Tawny Port, or Neat Bourbon", "qty": 1, "rating": 5, "personal_notes": ""},
-    "Drew Estate Undercrown Maduro": {"price_range": "$10 – $13 / stick", "brand": "Drew Estate", "origin": "Nicaragua", "wrapper": "Mexican San Andres Maduro", "binder": "Connecticut Habano", "filler": "Brazilian & Nicaraguan", "strength": 78, "strength_label": "Medium-Full", "notes": "Velvety dark chocolate, sweet espresso, earth, cream, and black pepper.", "pairing": "Porter Beer, Bourbon, or Cappuccino", "qty": 4, "rating": 4, "personal_notes": ""},
-    "Ashton Classic Magnum": {"price_range": "$13 – $16 / stick", "brand": "Ashton", "origin": "Dominican Republic", "wrapper": "Connecticut Shade", "binder": "Dominican", "filler": "Dominican", "strength": 35, "strength_label": "Mild to Medium", "notes": "Silky buttered toast, vanilla bean, light cedar, and creamy cashew.", "pairing": "Morning Latte or Chardonnay", "qty": 2, "rating": 4, "personal_notes": ""},
+    "INCH Nicaragua No. 60": {"price_range": "$12 – $15 / stick", "wrapper_color": "Colorado Rosado", "shape_vitola": "Gordo (6.25 × 60)", "brand": "E.P. Carrillo", "origin": "Nicaragua", "wrapper": "Nicaraguan Habano", "binder": "Nicaraguan", "filler": "Nicaraguan", "strength": 85, "strength_label": "Medium-Full to Full", "notes": "Bold black pepper, dark espresso, rich leather, and toasted cedar.", "pairing": "Barrel-Proof Bourbon or Double Espresso", "qty": 2, "rating": 5, "personal_notes": ""},
+    "New World by AJ Fernandez": {"price_range": "$10 – $13 / stick", "wrapper_color": "Dark Oscuro", "shape_vitola": "Box-Pressed Toro (6.5 × 55)", "brand": "AJ Fernandez", "origin": "Nicaragua", "wrapper": "Nicaraguan Oscuro", "binder": "Nicaraguan Jalapa", "filler": "Nicaraguan", "strength": 88, "strength_label": "Full-Bodied", "notes": "Dark cocoa, roasted coffee beans, rich earth, and signature AJ pepper.", "pairing": "Single Malt Scotch or Espresso", "qty": 3, "rating": 5, "personal_notes": ""},
+    "Ashton VSG Sorcerer": {"price_range": "$16 – $20 / stick", "wrapper_color": "Colorado Maduro", "shape_vitola": "Churchill (7 × 49)", "brand": "Ashton", "origin": "Dominican Republic", "wrapper": "Ecuadorian Sumatra", "binder": "Dominican", "filler": "Dominican", "strength": 90, "strength_label": "Full-Bodied", "notes": "Rich cedar, espresso, dark chocolate, warm leather, and bold spice.", "pairing": "XO Cognac, Tawny Port, or Neat Bourbon", "qty": 1, "rating": 5, "personal_notes": ""},
+    "Drew Estate Undercrown Maduro": {"price_range": "$10 – $13 / stick", "wrapper_color": "Maduro", "shape_vitola": "Gran Toro (6 × 52)", "brand": "Drew Estate", "origin": "Nicaragua", "wrapper": "Mexican San Andres Maduro", "binder": "Connecticut Habano", "filler": "Brazilian & Nicaraguan", "strength": 78, "strength_label": "Medium-Full", "notes": "Velvety dark chocolate, sweet espresso, earth, cream, and black pepper.", "pairing": "Porter Beer, Bourbon, or Cappuccino", "qty": 4, "rating": 4, "personal_notes": ""},
+    "Ashton Classic Magnum": {"price_range": "$13 – $16 / stick", "wrapper_color": "Golden Claro", "shape_vitola": "Toro (6 × 50)", "brand": "Ashton", "origin": "Dominican Republic", "wrapper": "Connecticut Shade", "binder": "Dominican", "filler": "Dominican", "strength": 35, "strength_label": "Mild to Medium", "notes": "Silky buttered toast, vanilla bean, light cedar, and creamy cashew.", "pairing": "Morning Latte or Chardonnay", "qty": 2, "rating": 4, "personal_notes": ""},
 }
 
 def upsert_humidor_cigar(cigar_name: str, info: dict):
@@ -120,6 +123,8 @@ def upsert_humidor_cigar(cigar_name: str, info: dict):
         int(info.get("rating", 5) or 5),
         str(info.get("personal_notes", "")),
         str(info.get("price_range", "N/A")),
+        str(info.get("wrapper_color", "Colorado")),
+        str(info.get("shape_vitola", "Toro")),
         now,
     )
     if USE_HUMIDOR_PG:
@@ -127,15 +132,15 @@ def upsert_humidor_cigar(cigar_name: str, info: dict):
             """
             INSERT INTO fointein_humidor (
                 cigar_name, brand, origin, wrapper, binder, filler, strength,
-                strength_label, notes, pairing, qty, rating, personal_notes, price_range, updated_at
+                strength_label, notes, pairing, qty, rating, personal_notes, price_range, wrapper_color, shape_vitola, updated_at
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT(cigar_name) DO UPDATE SET
                 brand=EXCLUDED.brand, origin=EXCLUDED.origin, wrapper=EXCLUDED.wrapper,
                 binder=EXCLUDED.binder, filler=EXCLUDED.filler, strength=EXCLUDED.strength,
                 strength_label=EXCLUDED.strength_label, notes=EXCLUDED.notes, pairing=EXCLUDED.pairing,
                 qty=EXCLUDED.qty, rating=EXCLUDED.rating, personal_notes=EXCLUDED.personal_notes,
-                price_range=EXCLUDED.price_range, updated_at=EXCLUDED.updated_at
+                price_range=EXCLUDED.price_range, wrapper_color=EXCLUDED.wrapper_color, shape_vitola=EXCLUDED.shape_vitola, updated_at=EXCLUDED.updated_at
             """,
             params,
         )
@@ -144,15 +149,15 @@ def upsert_humidor_cigar(cigar_name: str, info: dict):
             """
             INSERT INTO fointein_humidor (
                 cigar_name, brand, origin, wrapper, binder, filler, strength,
-                strength_label, notes, pairing, qty, rating, personal_notes, price_range, updated_at
+                strength_label, notes, pairing, qty, rating, personal_notes, price_range, wrapper_color, shape_vitola, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(cigar_name) DO UPDATE SET
                 brand=excluded.brand, origin=excluded.origin, wrapper=excluded.wrapper,
                 binder=excluded.binder, filler=excluded.filler, strength=excluded.strength,
                 strength_label=excluded.strength_label, notes=excluded.notes, pairing=excluded.pairing,
                 qty=excluded.qty, rating=excluded.rating, personal_notes=excluded.personal_notes,
-                price_range=excluded.price_range, updated_at=excluded.updated_at
+                price_range=excluded.price_range, wrapper_color=excluded.wrapper_color, shape_vitola=excluded.shape_vitola, updated_at=excluded.updated_at
             """,
             params,
         )
@@ -172,7 +177,7 @@ def delete_humidor_cigar(cigar_name: str):
 def init_and_load_humidor() -> dict:
     conn = get_humidor_conn()
     c = conn.cursor()
-    c.execute("SELECT cigar_name, brand, origin, wrapper, binder, filler, strength, strength_label, notes, pairing, qty, rating, personal_notes, price_range FROM fointein_humidor ORDER BY updated_at DESC")
+    c.execute("SELECT cigar_name, brand, origin, wrapper, binder, filler, strength, strength_label, notes, pairing, qty, rating, personal_notes, price_range, wrapper_color, shape_vitola FROM fointein_humidor ORDER BY updated_at DESC")
     rows = c.fetchall()
     conn.close()
     if not rows:
@@ -184,7 +189,7 @@ def init_and_load_humidor() -> dict:
         db_dict[r[0]] = {
             "brand": r[1], "origin": r[2], "wrapper": r[3], "binder": r[4], "filler": r[5],
             "strength": r[6], "strength_label": r[7], "notes": r[8], "pairing": r[9],
-            "qty": r[10], "rating": r[11], "personal_notes": r[12] or "", "price_range": r[13] or "N/A",
+            "qty": r[10], "rating": r[11], "personal_notes": r[12] or "", "price_range": r[13] or "N/A", "wrapper_color": r[14] or "Colorado", "shape_vitola": r[15] or "Toro",
         }
     return db_dict
 CSS_BLOCK = "\n".join([
@@ -227,6 +232,8 @@ class CigarProfile(BaseModel):
     notes: str
     pairing: str
     price_range: str
+    wrapper_color: str
+    shape_vitola: str
 
 if "cigar_db" not in st.session_state:
     st.session_state.cigar_db = init_and_load_humidor()
@@ -243,9 +250,12 @@ def render_cigar_card(title: str, info: dict):
         f"<div style='color:#C4A984;font-size:0.88rem;margin-top:2px;'><strong>{info.get('brand', '')}</strong> • Origin: {info.get('origin', '')} • {qty_val} in stock • {stars_txt}</div>",
         f"</div><span class='price-pill'>💵 {price_txt}</span></div>",
         "<div class='leaf-grid'>",
-        f"<div class='leaf-box'><span class='gold-label'>Wrapper</span><span class='leaf-val'>{info.get('wrapper', 'N/A')}</span></div>",
+        f"<div class='leaf-box'><span class='gold-label'>Shape / Vitola</span><span class='leaf-val'>{info.get('shape_vitola', 'Toro')}</span></div>",
+        f"<div class='leaf-box'><span class='gold-label'>Wrapper Color</span><span class='leaf-val'>{info.get('wrapper_color', 'Colorado')}</span></div>",
+        f"<div class='leaf-box'><span class='gold-label'>Wrapper Leaf</span><span class='leaf-val'>{info.get('wrapper', 'N/A')}</span></div>",
         f"<div class='leaf-box'><span class='gold-label'>Binder</span><span class='leaf-val'>{info.get('binder', 'N/A')}</span></div>",
         f"<div class='leaf-box'><span class='gold-label'>Filler</span><span class='leaf-val'>{info.get('filler', 'N/A')}</span></div>",
+        f"<div class='leaf-box'><span class='gold-label'>Origin</span><span class='leaf-val'>{info.get('origin', 'N/A')}</span></div>",
         "</div>",
         "<div style='margin:12px 0 14px 0;'>",
         f"<div style='display:flex;justify-content:space-between;font-size:0.8rem;'><span class='gold-label' style='margin:0;'>Body & Strength</span><span style='color:#F3D58D;font-weight:600;'>{info.get('strength_label', 'Medium')} ({strength_val}/100)</span></div>",
@@ -309,7 +319,7 @@ with tab_scan:
                                 try:
                                     res = client.models.generate_content(
                                         model=m_name,
-                                        contents=[img_rgb, "Identify this exact cigar from its band and wrapper. Provide accurate sommelier details and typical US retail single-stick price_range (e.g. '$12 - $16 / stick')."],
+                                        contents=[img_rgb, "Identify this exact cigar from its band and wrapper. Provide accurate sommelier details and typical US retail single-stick price_range (e.g. '$12 - $16 / stick'), wrapper_color (e.g. 'Colorado Maduro', 'Claro', 'Oscuro'), and shape_vitola (e.g. 'Robusto (5 x 50)', 'Toro (6 x 52)', 'Torpedo')."],
                                         config={"response_mime_type": "application/json", "response_schema": CigarProfile},
                                     )
                                     if res and res.text:
@@ -410,7 +420,7 @@ with tab_humidor:
 
         st.markdown("### 📋 Full Humidor Ledger")
         humidor_rows = [
-            {"Cigar": k, "Brand": v["brand"], "Origin": v["origin"], "Wrapper": v["wrapper"], "Est_Price": v.get("price_range", "N/A"), "Strength": v["strength_label"], "Qty": v.get("qty", 1), "Rating": f"{v.get('rating', 5)}/5", "Notes": v.get("personal_notes", "")}
+            {"Cigar": k, "Brand": v["brand"], "Origin": v["origin"], "Shape": v.get("shape_vitola", "Toro"), "Color": v.get("wrapper_color", "Colorado"), "Wrapper": v["wrapper"], "Est_Price": v.get("price_range", "N/A"), "Strength": v["strength_label"], "Qty": v.get("qty", 1), "Rating": f"{v.get('rating', 5)}/5", "Notes": v.get("personal_notes", "")}
             for k, v in st.session_state.cigar_db.items()
         ]
         st.dataframe(pd.DataFrame(humidor_rows), use_container_width=True, hide_index=True)
