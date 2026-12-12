@@ -38,14 +38,42 @@ m_h_uri = re.search(r"(postgres(?:ql)?://[^\s'\"]+)", RAW_H_DB)
 HUMIDOR_PG_URL = m_h_uri.group(1) if m_h_uri else RAW_H_DB
 USE_HUMIDOR_PG = bool(HUMIDOR_PG_URL and psycopg2 is not None)
 
+def _ensure_humidor_schema(conn):
+    c = conn.cursor()
+    c.execute(
+        '''
+        CREATE TABLE IF NOT EXISTS fointein_humidor (
+            cigar_name TEXT PRIMARY KEY,
+            brand TEXT,
+            origin TEXT,
+            wrapper TEXT,
+            binder TEXT,
+            filler TEXT,
+            strength INTEGER DEFAULT 50,
+            strength_label TEXT DEFAULT 'Medium',
+            notes TEXT DEFAULT '',
+            pairing TEXT DEFAULT '',
+            qty INTEGER DEFAULT 1,
+            rating INTEGER DEFAULT 5,
+            personal_notes TEXT DEFAULT '',
+            updated_at TEXT DEFAULT ''
+        )
+        '''
+    )
+    conn.commit()
+
 def get_humidor_conn():
     global USE_HUMIDOR_PG
     if USE_HUMIDOR_PG:
         try:
-            return psycopg2.connect(HUMIDOR_PG_URL, sslmode="require", connect_timeout=8)
+            conn = psycopg2.connect(HUMIDOR_PG_URL, sslmode="require", connect_timeout=8)
+            _ensure_humidor_schema(conn)
+            return conn
         except Exception:
             USE_HUMIDOR_PG = False
-    return sqlite3.connect(HUMIDOR_DB_PATH, check_same_thread=False)
+    conn = sqlite3.connect(HUMIDOR_DB_PATH, check_same_thread=False)
+    _ensure_humidor_schema(conn)
+    return conn
 
 STARTER_CIGARS = {
     "INCH Nicaragua No. 60": {"brand": "E.P. Carrillo", "origin": "Nicaragua", "wrapper": "Nicaraguan Habano", "binder": "Nicaraguan", "filler": "Nicaraguan", "strength": 85, "strength_label": "Medium-Full to Full", "notes": "Bold black pepper, dark espresso, rich leather, and toasted cedar.", "pairing": "Barrel-Proof Bourbon or Double Espresso", "qty": 2, "rating": 5, "personal_notes": ""},
