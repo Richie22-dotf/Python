@@ -76,8 +76,14 @@ def _ensure_humidor_schema(conn):
         )
         """
     )
-    for col_name in ["price_range", "wrapper_color", "shape_vitola"]:
-        c.execute(f"ALTER TABLE fointein_humidor ADD COLUMN IF NOT EXISTS {col_name} TEXT DEFAULT ''")
+    if USE_HUMIDOR_PG:
+        for col_name in ["price_range", "wrapper_color", "shape_vitola"]:
+            c.execute(f"ALTER TABLE fointein_humidor ADD COLUMN IF NOT EXISTS {col_name} TEXT DEFAULT ''")
+    else:
+        existing_cols = {row[1] for row in c.execute("PRAGMA table_info(fointein_humidor)").fetchall()}
+        for col_name in ["price_range", "wrapper_color", "shape_vitola"]:
+            if col_name not in existing_cols:
+                c.execute(f"ALTER TABLE fointein_humidor ADD COLUMN {col_name} TEXT DEFAULT ''")
     conn.commit()
 
 def get_humidor_conn():
