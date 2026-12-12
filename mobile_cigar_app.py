@@ -54,7 +54,7 @@ USE_HUMIDOR_PG = bool(HUMIDOR_PG_URL and psycopg2 is not None)
 def _ensure_humidor_schema(conn):
     c = conn.cursor()
     c.execute(
-        '''
+        """
         CREATE TABLE IF NOT EXISTS fointein_humidor (
             cigar_name TEXT PRIMARY KEY,
             brand TEXT,
@@ -72,7 +72,7 @@ def _ensure_humidor_schema(conn):
             price_range TEXT DEFAULT '',
             updated_at TEXT DEFAULT ''
         )
-        '''
+        """
     )
     try:
         c.execute("ALTER TABLE fointein_humidor ADD COLUMN price_range TEXT DEFAULT ''")
@@ -134,8 +134,8 @@ def upsert_humidor_cigar(cigar_name: str, info: dict):
                 brand=EXCLUDED.brand, origin=EXCLUDED.origin, wrapper=EXCLUDED.wrapper,
                 binder=EXCLUDED.binder, filler=EXCLUDED.filler, strength=EXCLUDED.strength,
                 strength_label=EXCLUDED.strength_label, notes=EXCLUDED.notes, pairing=EXCLUDED.pairing,
-                qty=EXCLUDED.qty, rating=EXCLUDED.rating, personal_notes=EXCLUDED.personal_notes, price_range=EXCLUDED.price_range,
-                updated_at=EXCLUDED.updated_at
+                qty=EXCLUDED.qty, rating=EXCLUDED.rating, personal_notes=EXCLUDED.personal_notes,
+                price_range=EXCLUDED.price_range, updated_at=EXCLUDED.updated_at
             """,
             params,
         )
@@ -151,8 +151,8 @@ def upsert_humidor_cigar(cigar_name: str, info: dict):
                 brand=excluded.brand, origin=excluded.origin, wrapper=excluded.wrapper,
                 binder=excluded.binder, filler=excluded.filler, strength=excluded.strength,
                 strength_label=excluded.strength_label, notes=excluded.notes, pairing=excluded.pairing,
-                qty=excluded.qty, rating=excluded.rating, personal_notes=excluded.personal_notes, price_range=excluded.price_range,
-                updated_at=excluded.updated_at
+                qty=excluded.qty, rating=excluded.rating, personal_notes=excluded.personal_notes,
+                price_range=excluded.price_range, updated_at=excluded.updated_at
             """,
             params,
         )
@@ -172,28 +172,6 @@ def delete_humidor_cigar(cigar_name: str):
 def init_and_load_humidor() -> dict:
     conn = get_humidor_conn()
     c = conn.cursor()
-    c.execute(
-        """
-        CREATE TABLE IF NOT EXISTS fointein_humidor (
-            cigar_name TEXT PRIMARY KEY,
-            brand TEXT,
-            origin TEXT,
-            wrapper TEXT,
-            binder TEXT,
-            filler TEXT,
-            strength INTEGER DEFAULT 50,
-            strength_label TEXT DEFAULT 'Medium',
-            notes TEXT DEFAULT '',
-            pairing TEXT DEFAULT '',
-            qty INTEGER DEFAULT 1,
-            rating INTEGER DEFAULT 5,
-            personal_notes TEXT DEFAULT '',
-            price_range TEXT DEFAULT '',
-            updated_at TEXT DEFAULT ''
-        )
-        """
-    )
-    conn.commit()
     c.execute("SELECT cigar_name, brand, origin, wrapper, binder, filler, strength, strength_label, notes, pairing, qty, rating, personal_notes, price_range FROM fointein_humidor ORDER BY updated_at DESC")
     rows = c.fetchall()
     conn.close()
@@ -209,29 +187,33 @@ def init_and_load_humidor() -> dict:
             "qty": r[10], "rating": r[11], "personal_notes": r[12] or "", "price_range": r[13] or "N/A",
         }
     return db_dict
-st.markdown("""
-    <style>
-    .stApp { background-color: #1C110A; color: #F5E6CC; }
-    h1, h2, h3 { color: #D4AF37 !important; font-family: Georgia, serif; }
-    .cigar-card {
-        background-color: #2A1A10;
-        border: 1px solid #D4AF37;
-        border-radius: 12px;
-        padding: 20px;
-        margin-top: 15px;
-    }
-    .gold-label { color: #D4AF37; font-weight: bold; letter-spacing: 1px; font-size: 0.85em; }
-    button[data-testid="stBaseButton-primary"],
-    button[data-testid="stBaseButton-secondary"],
-    div.stButton > button {
-        background-color: #D4AF37 !important;
-        color: #1C110A !important;
-        border: 1px solid #F5E6CC !important;
-        font-weight: bold !important;
-        border-radius: 8px !important;
-    }
-    </style>
-""", unsafe_allow_html=True)
+CSS_BLOCK = "\n".join([
+    "<style>",
+    ".stApp { background: radial-gradient(circle at top center, #26140B 0%, #140A05 65%, #0D0603 100%); color: #F5E6CC; }",
+    "h1, h2, h3 { color: #E2BE68 !important; font-family: Georgia, serif !important; letter-spacing: 0.4px; }",
+    ".hero-banner { background: linear-gradient(135deg, rgba(46,27,16,0.92), rgba(26,14,8,0.95)); border: 1px solid rgba(212,175,55,0.45); border-radius: 16px; padding: 16px 20px; margin-bottom: 14px; box-shadow: 0 10px 28px rgba(0,0,0,0.45); }",
+    ".hero-sub { color: #C4A984; font-size: 0.76rem; letter-spacing: 1.8px; text-transform: uppercase; margin-top: 4px; }",
+    ".kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 10px 0 16px 0; }",
+    ".kpi-tile { background: rgba(38,22,13,0.85); border: 1px solid rgba(212,175,55,0.3); border-radius: 12px; padding: 12px 10px; text-align: center; }",
+    ".kpi-val { color: #E2BE68; font-family: Georgia, serif; font-size: 1.5rem; font-weight: 700; line-height: 1.1; }",
+    ".kpi-lbl { color: #B89F82; font-size: 0.7rem; letter-spacing: 1.1px; text-transform: uppercase; margin-top: 4px; }",
+    ".cigar-card { background: linear-gradient(160deg, rgba(44,26,16,0.94) 0%, rgba(25,14,8,0.98) 100%); border: 1px solid rgba(212,175,55,0.55); border-radius: 16px; padding: 22px; margin-top: 14px; box-shadow: 0 12px 30px rgba(0,0,0,0.5); }",
+    ".card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }",
+    ".price-pill { background: rgba(212,175,55,0.16); border: 1px solid #D4AF37; color: #F3D58D; padding: 5px 12px; border-radius: 999px; font-size: 0.82rem; font-weight: 700; white-space: nowrap; }",
+    ".leaf-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0; }",
+    ".leaf-box { background: rgba(18,9,5,0.65); border: 1px solid rgba(212,175,55,0.22); border-radius: 10px; padding: 10px; }",
+    ".gold-label { color: #D4AF37; font-weight: 700; letter-spacing: 1.1px; font-size: 0.72rem; text-transform: uppercase; display: block; margin-bottom: 3px; }",
+    ".leaf-val { color: #F5E6CC; font-size: 0.88rem; font-weight: 500; }",
+    ".strength-track { width: 100%; height: 9px; background: rgba(15,8,4,0.85); border-radius: 999px; border: 1px solid rgba(212,175,55,0.25); overflow: hidden; margin-top: 5px; }",
+    ".strength-fill { height: 100%; background: linear-gradient(90deg, #C89D54 0%, #D96B27 55%, #B91C1C 100%); border-radius: 999px; }",
+    ".pairing-banner { background: rgba(212,175,55,0.1); border-left: 3px solid #D4AF37; padding: 10px 14px; border-radius: 0 10px 10px 0; margin-top: 12px; }",
+    "button[data-testid='stBaseButton-primary'], button[data-testid='stBaseButton-secondary'], div.stButton > button, div.stDownloadButton > button { background: linear-gradient(135deg, #E2BE68 0%, #B88B2E 100%) !important; color: #140A05 !important; border: 1px solid #F5E6CC !important; font-weight: 700 !important; border-radius: 10px !important; }",
+    "div[data-baseweb='tab-list'] { gap: 8px; background-color: rgba(26,14,8,0.8); padding: 6px; border-radius: 12px; border: 1px solid rgba(212,175,55,0.25); }",
+    "button[data-baseweb='tab'] { border-radius: 8px !important; color: #C4A984 !important; font-weight: 600 !important; }",
+    "button[data-baseweb='tab'][aria-selected='true'] { background-color: rgba(212,175,55,0.2) !important; color: #F3D58D !important; }",
+    "</style>",
+])
+st.markdown(CSS_BLOCK, unsafe_allow_html=True)
 
 class CigarProfile(BaseModel):
     cigar_name: str
@@ -249,8 +231,47 @@ class CigarProfile(BaseModel):
 if "cigar_db" not in st.session_state:
     st.session_state.cigar_db = init_and_load_humidor()
 
-st.markdown('<div style="display:flex;align-items:center;gap:14px;margin-bottom:4px;"><svg width="58" height="58" viewBox="0 0 64 64" fill="none" xmlns="http://w3.org"><rect width="64" height="64" rx="14" fill="#2A1A10" stroke="#D4AF37" stroke-width="2"/><path d="M12 24H34L31 50H15L12 24Z" stroke="#F5E6CC" stroke-width="2" stroke-linejoin="round"/><path d="M13.5 35H32.5L31 49H15L13.5 35Z" fill="#B85D19"/><rect x="18" y="38" width="7" height="7" rx="1" transform="rotate(12 18 38)" fill="#F5E6CC" fill-opacity="0.35"/><g transform="rotate(-28 45 40)"><rect x="28" y="36" width="30" height="8" rx="3" fill="#6E3B1E" stroke="#D4AF37" stroke-width="1.2"/><rect x="37" y="36" width="6" height="8" fill="#D4AF37"/><path d="M56 36.5H58C59.1 36.5 59.1 43.5 58 43.5H56V36.5Z" fill="#FF6B35"/></g><path d="M53 26C51 22 55 19 53 15" stroke="#D4AF37" stroke-width="1.6" stroke-linecap="round"/><path d="M57 24C55.5 21 58.5 18 57 14" stroke="#F5E6CC" stroke-opacity="0.7" stroke-width="1.4" stroke-linecap="round"/></svg><h1 style="margin:0;color:#D4AF37;font-family:Georgia,serif;font-size:2.1rem;">Fointein AI Cigar Sommelier</h1></div>', unsafe_allow_html=True)
-st.caption("LIVE AI BAND VISION • WRAPPER TELEMETRY • DIGITAL HUMIDOR")
+def render_cigar_card(title: str, info: dict):
+    strength_val = max(5, min(100, int(info.get("strength", 50) or 50)))
+    price_txt = info.get("price_range") or "Est. N/A"
+    qty_val = int(info.get("qty", 1))
+    stars_txt = "⭐" * int(info.get("rating", 5) or 5)
+    card_parts = [
+        "<div class='cigar-card'>",
+        "<div class='card-top'><div>",
+        f"<h2 style='margin:0;font-size:1.6rem;'>{title}</h2>",
+        f"<div style='color:#C4A984;font-size:0.88rem;margin-top:2px;'><strong>{info.get('brand', '')}</strong> • Origin: {info.get('origin', '')} • {qty_val} in stock • {stars_txt}</div>",
+        f"</div><span class='price-pill'>💵 {price_txt}</span></div>",
+        "<div class='leaf-grid'>",
+        f"<div class='leaf-box'><span class='gold-label'>Wrapper</span><span class='leaf-val'>{info.get('wrapper', 'N/A')}</span></div>",
+        f"<div class='leaf-box'><span class='gold-label'>Binder</span><span class='leaf-val'>{info.get('binder', 'N/A')}</span></div>",
+        f"<div class='leaf-box'><span class='gold-label'>Filler</span><span class='leaf-val'>{info.get('filler', 'N/A')}</span></div>",
+        "</div>",
+        "<div style='margin:12px 0 14px 0;'>",
+        f"<div style='display:flex;justify-content:space-between;font-size:0.8rem;'><span class='gold-label' style='margin:0;'>Body & Strength</span><span style='color:#F3D58D;font-weight:600;'>{info.get('strength_label', 'Medium')} ({strength_val}/100)</span></div>",
+        f"<div class='strength-track'><div class='strength-fill' style='width:{strength_val}%;'></div></div>",
+        "</div>",
+        f"<div style='margin-top:10px;'><span class='gold-label'>Sommelier Tasting Notes</span><p style='margin:2px 0 0 0;color:#F5E6CC;font-style:italic;line-height:1.45;'>“{info.get('notes', '')}”</p></div>",
+        f"<div class='pairing-banner'><span class='gold-label'>Recommended Lounge Pairing</span><span style='color:#F5E6CC;font-size:0.92rem;font-weight:600;'>🥃 {info.get('pairing', '')}</span></div>",
+        "</div>",
+    ]
+    st.markdown("".join(card_parts), unsafe_allow_html=True)
+
+HERO_HTML = "".join([
+    "<div class='hero-banner'><div style='display:flex;align-items:center;gap:14px;'>",
+    "<svg width='56' height='56' viewBox='0 0 64 64' fill='none' xmlns='http://w3.org'>",
+    "<rect width='64' height='64' rx='14' fill='#1C0F08' stroke='#D4AF37' stroke-width='2'/>",
+    "<path d='M12 24H34L31 50H15L12 24Z' stroke='#F5E6CC' stroke-width='2' stroke-linejoin='round'/>",
+    "<path d='M13.5 35H32.5L31 49H15L13.5 35Z' fill='#B85D19'/>",
+    "<rect x='18' y='38' width='7' height='7' rx='1' transform='rotate(12 18 38)' fill='#F5E6CC' fill-opacity='0.35'/>",
+    "<g transform='rotate(-28 45 40)'><rect x='28' y='36' width='30' height='8' rx='3' fill='#6E3B1E' stroke='#D4AF37' stroke-width='1.2'/>",
+    "<rect x='37' y='36' width='6' height='8' fill='#D4AF37'/><path d='M56 36.5H58C59.1 36.5 59.1 43.5 58 43.5H56V36.5Z' fill='#FF6B35'/></g>",
+    "<path d='M53 26C51 22 55 19 53 15' stroke='#D4AF37' stroke-width='1.6' stroke-linecap='round'/>",
+    "<path d='M57 24C55.5 21 58.5 18 57 14' stroke='#F5E6CC' stroke-opacity='0.7' stroke-width='1.4' stroke-linecap='round'/></svg>",
+    "<div><h1 style='margin:0;font-size:1.95rem;'>Fointein AI Cigar Sommelier</h1>",
+    "<div class='hero-sub'>Live AI Band Vision • Wrapper Telemetry • Digital Humidor</div></div></div></div>",
+])
+st.markdown(HERO_HTML, unsafe_allow_html=True)
 
 api_key = get_humidor_secret("GEMINI_API_KEY")
 
@@ -268,7 +289,7 @@ with tab_scan:
             if not api_key:
                 st.error("Missing GEMINI_API_KEY. Add it in Streamlit App Secrets.")
             else:
-                with st.spinner("AI Sommelier examining band and wrapper..."):
+                with st.spinner("AI Sommelier examining band, wrapper, and retail pricing..."):
                     try:
                         client = genai.Client(api_key=api_key)
                         img_rgb = pil_img.copy().convert("RGB")
@@ -278,7 +299,7 @@ with tab_scan:
                             m.name.replace("models/", "") for m in client.models.list()
                             if "gemini" in m.name.lower()
                             and not any(x in m.name.lower() for x in ["audio", "tts", "embedding", "vision-001", "aqa", "imagen", "veo"])
-        ]
+                        ]
                         live_models.sort(key=lambda x: (0 if "flash" in x else (1 if "lite" in x else 2), x))
 
                         res = None
@@ -288,7 +309,7 @@ with tab_scan:
                                 try:
                                     res = client.models.generate_content(
                                         model=m_name,
-                                        contents=[img_rgb, "Identify this exact cigar from its band and wrapper. Provide accurate sommelier details."],
+                                        contents=[img_rgb, "Identify this exact cigar from its band and wrapper. Provide accurate sommelier details and typical US retail single-stick price_range (e.g. '$12 - $16 / stick')."],
                                         config={"response_mime_type": "application/json", "response_schema": CigarProfile},
                                     )
                                     if res and res.text:
@@ -315,13 +336,23 @@ with tab_scan:
                         upsert_humidor_cigar(name, data)
                         st.session_state.cigar_db[name] = data
                         st.session_state.selected_cigar = name
-                        st.success(f"✅ Matched & Saved to Humidor: {name} (In Stock: {data['qty']}) — Tap 'Digital Humidor' above!")
+                        st.success(f"✅ Matched & Saved to Humidor: {name} (In Stock: {data['qty']})")
+                        render_cigar_card(name, data)
                     except Exception as e:
                         st.error(f"Scan error: {e}")
 
 with tab_humidor:
     total_sticks = sum(int(v.get("qty", 1)) for v in st.session_state.cigar_db.values())
-    st.caption(f"🗄️ Storage: {'🟢 Cloud PostgreSQL Sync' if USE_HUMIDOR_PG else '🟡 Local SQLite (fointein_humidor.db)'} • Total Sticks in Humidor: **{total_sticks}**")
+    unique_blends = len(st.session_state.cigar_db)
+    sync_label = "Cloud Sync" if USE_HUMIDOR_PG else "Local DB"
+    kpi_html = "".join([
+        "<div class='kpi-grid'>",
+        f"<div class='kpi-tile'><div class='kpi-val'>{total_sticks}</div><div class='kpi-lbl'>Total Sticks</div></div>",
+        f"<div class='kpi-tile'><div class='kpi-val'>{unique_blends}</div><div class='kpi-lbl'>Unique Blends</div></div>",
+        f"<div class='kpi-tile'><div class='kpi-val'>{'🟢' if USE_HUMIDOR_PG else '🟡'} {sync_label}</div><div class='kpi-lbl'>Database Status</div></div>",
+        "</div>",
+    ])
+    st.markdown(kpi_html, unsafe_allow_html=True)
 
     names = list(st.session_state.cigar_db.keys())
     if not names:
@@ -330,22 +361,7 @@ with tab_humidor:
         default_idx = names.index(st.session_state.selected_cigar) if "selected_cigar" in st.session_state and st.session_state.selected_cigar in names else 0
         selected = st.selectbox("Select or Browse Humidor:", names, index=default_idx)
         info = st.session_state.cigar_db[selected]
-
-        st.markdown(f"""
-        <div class="cigar-card">
-            <h2>{selected} ({int(info.get('qty', 1))} in stock • {'⭐' * int(info.get('rating', 5))})</h2>
-            <p style="color:#B89F82;"><strong>{info['brand']}</strong> • Origin: {info['origin']}</p>
-            <hr style="border-color:#3D2618;">
-            <p><span class="gold-label">WRAPPER:</span> {info['wrapper']}</p>
-            <p><span class="gold-label">BINDER:</span> {info['binder']}</p>
-            <p><span class="gold-label">FILLER:</span> {info['filler']}</p>
-            <p><span class="gold-label">STRENGTH:</span> {info['strength_label']} ({info['strength']}/100)</p>
-            <p><span class="gold-label">TASTING NOTES:</span> <em>{info['notes']}</em></p>
-            <p><span class="gold-label">LOUNGE PAIRING:</span> {info['pairing']}</p>
-            <p><span class="gold-label">EST. RETAIL PRICE:</span> {info.get('price_range', 'N/A')}</p>
-        </div>
-        """, unsafe_allow_html=True)
-        st.progress(max(1, min(100, int(info["strength"]))))
+        render_cigar_card(selected, info)
 
         q1, q2, q3 = st.columns([1, 1, 1])
         with q1:
@@ -392,8 +408,10 @@ with tab_humidor:
                     rec = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
                     st.markdown(f"<div class='cigar-card'>{rec.text}</div>", unsafe_allow_html=True)
 
+        st.markdown("### 📋 Full Humidor Ledger")
         humidor_rows = [
             {"Cigar": k, "Brand": v["brand"], "Origin": v["origin"], "Wrapper": v["wrapper"], "Est_Price": v.get("price_range", "N/A"), "Strength": v["strength_label"], "Qty": v.get("qty", 1), "Rating": f"{v.get('rating', 5)}/5", "Notes": v.get("personal_notes", "")}
             for k, v in st.session_state.cigar_db.items()
         ]
+        st.dataframe(pd.DataFrame(humidor_rows), use_container_width=True, hide_index=True)
         st.download_button("⬇️ Export Humidor Inventory (.CSV)", data=pd.DataFrame(humidor_rows).to_csv(index=False).encode("utf-8"), file_name="fointein_humidor.csv", mime="text/csv", use_container_width=True)
