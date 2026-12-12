@@ -31,6 +31,15 @@ def get_humidor_secret(key: str) -> str:
     except Exception:
         pass
     if not val:
+        local_toml = os.path.join(BASE_DIR, ".streamlit", "secrets.toml")
+        if os.path.exists(local_toml):
+            try:
+                import tomllib
+                with open(local_toml, "rb") as f:
+                    val = str(tomllib.load(f).get(key, "")).strip()
+            except Exception:
+                pass
+    if not val:
         env_v = os.environ.get(key, "").strip()
         if key == "GEMINI_API_KEY" and not env_v.startswith("AIza"):
             env_v = ""
