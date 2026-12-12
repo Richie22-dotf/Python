@@ -51,6 +51,266 @@ PG_CONN_ERR = ""
 def get_conn():
     global USE_POSTGRES, PG_CONN_ERR
     if USE_POSTGRES:
+        try:
+            return psycopg2.connect(DATABASE_URL, sslmode="require", connect_timeout=8)
+        except Exception as ex:
+            PG_CONN_ERR = str(ex).strip()
+            USE_POSTGRES = False
+    return sqlite3.connect(DB_PATH, check_same_thread=False)
+
+def init_db():
+    conn = get_conn()
+    c = conn.cursor()
+    c.execute(
+        """
+        CREATE TABLE IF NOT EXISTS vehicles (
+            vin TEXT PRIMARY KEY,
+            year TEXT,
+            make TEXT,
+            model TEXT,
+            trim TEXT DEFAULT '',
+            color TEXT DEFAULT '',
+            plate TEXT DEFAULT '',
+            mileage INTEGER DEFAULT 0,
+            status TEXT DEFAULT 'Available',
+            daily_rate REAL DEFAULT 0.0,
+            renter_name TEXT DEFAULT '',
+            rental_days INTEGER DEFAULT 0,
+            checkout_date TEXT DEFAULT '',
+            expected_return TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            updated_at TEXT DEFAULT ''
+        )
+        """
+    )
+    if not USE_POSTGRES:
+        existing_cols = {row[1] for row in c.execute("PRAGMA table_info(vehicles)").fetchall()}
+        migrations = {
+            "trim": "TEXT DEFAULT ''",
+            "color": "TEXT DEFAULT ''",
+            "plate": "TEXT DEFAULT ''",
+            "mileage": "INTEGER DEFAULT 0",
+            "status": "TEXT DEFAULT 'Available'",
+            "daily_rate": "REAL DEFAULT 0.0",
+            "renter_name": "TEXT DEFAULT ''",
+            "rental_days": "INTEGER DEFAULT 0",
+            "checkout_date": "TEXT DEFAULT ''",
+            "expected_return": "TEXT DEFAULT ''",
+            "notes": "TEXT DEFAULT ''",
+            "updated_at": "TEXT DEFAULT ''",
+        }
+        for col, col_def in migrations.items():
+            if col not in existing_cols:
+                c.execute(f"ALTER TABLE vehicles ADD COLUMN {col} {col_def}")
+    conn.commit()
+    conn.close()
+
+def upsert_vehicle(
+    vin, year, make, model, trim, color, plate, mileage, status,
+    daily_rate, renter_name, rental_days, checkout_date, expected_return, notes
+):
+    conn = get_conn()
+    c = conn.cursor()
+    now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    if status != "Rented":
+        renter_name = ""
+        rental_days = 0
+        checkout_date = ""
+        expected_return = ""
+
+    params = (
+        vin.strip().upper(), str(year).strip(), make.strip(), model.strip(),
+        trim.strip(), color.strip(), plate.strip().upper(), int(mileage or 0),
+        status, float(daily_rate or 0.0), renter_name.strip(), int(rental_days or 0),
+        str(checkout_date).strip(), str(expected_return).strip(), notes.strip(), now,
+    )
+
+    if USE_POSTGRES:
+        c.execute(
+            """
+            INSERT INTO vehicles (
+                vin, year, make, model, trim, color, plate, mileage, status,
+                daily_rate, renter_name, rental_days, checkout_date, expected_return, notes, updated_at
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT(vin) DO UPDATE SET
+                year=EXCLUDED.year, make=EXCLUDED.make, model=EXCLUDED.model, trim=EXCLUDED.trim,
+                color=EXCLUDED.color, plate=EXCLUDED.plate, mileage=EXCLUDED.mileage, status=EXCLUDED.status,
+                daily_rate=EXCLUDED.daily_rate, renter_name=EXCLUDED.renter_name, rental_days=EXCLUDED.rental_days,
+                checkout_date=EXCLUDED.checkout_date, expected_return=EXCLUDED.expected_return,
+                notes=EXCLUDED.notes, updated_at=EXCLUDED.updated_at
+            """,
+            params,
+        )
+    else:
+        c.execute(
+            """
+            INSERT INTO vehicles (
+                vin, year, make, model, trim, color, plate, mileage, status,
+                daily_rate, renter_name, rental_days, checkout_date, expected_return, notes, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(vin) DO UPDATE SET
+                year=excluded.year, make=excluded.make, model=excluded.model, trim=excluded.trim,
+                color=excluded.color, plate=excluded.plate, mileage=excluded.mileage, status=excluded.status,
+                daily_rate=excluded.daily_rate, renter_name=excluded.renter_name, rental_days=excluded.rental_days,
+                checkout_date=excluded.checkout_date, expected_return=excluded.expected_return,
+                notes=excluded.notes, updated_at=excluded.updated_at
+            """,
+            params,
+        )
+    conn.commit()
+    conn.close()
+
+def delete_vehicle(vin: str):
+    conn = get_conn()
+    c = conn.cursor()
+    if USE_POSTGRES:
+        c.execute("DELETE FROM vehicles WHERE vin = %s", (vin.strip().upper(),))
+    else:
+        c.execute("DELETE FROM vehicles WHERE vin = ?", (vin.strip().upper(),))
+    conn.commit()
+    conn.close()
+
+def load_fleet_df() -> pd.DataFrame:
+    conn = get_conn()
+    c = conn.cursor()
+    c.execute(
+        """
+        SELECT vin, year, make, model, trim, color, plate, mileage, status,
+               daily_rate, renter_name, rental_days, checkout_date, expected_return,
+               notes, updated_at
+        FROM vehicles
+        ORDER BY updated_at DESC
+        """
+    )
+    rows = c.fetchall()
+    conn.close()
+    cols = [
+        "VIN", "Year", "Make", "Model", "Trim", "Color", "Plate", "Mileage",
+        "Status", "Daily_Rate", "Renter", "Days", "Checkout_Date",
+        "Expected_Return", "Notes", "Last_Updated"
+    ]
+    return pd.DataFrame(rows, columns=cols)
+
+def decode_vin_nhtsa(vin: str) -> dict:
+    clean_vin = re.sub(r"[^A-HJ-NPR-Z0-9]", "", vin.upper())
+    if len(clean_vin) != 17:
+        return {}
+    try:
+        url = f"https://dot.gov{clean_vin}?format=json"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            res = (data.get("Results") or [{}])[0]
+            return {
+                "vin": clean_vin,
+                "year": str(res.get("ModelYear") or "").strip(),
+                "make": str(res.get("Make") or "").strip().title(),
+                "model": str(res.get("Model") or "").strip(),
+                "trim": str(res.get("Trim") or "").strip(),
+            }
+    except Exception:
+        return {"vin": clean_vin}
+
+def extract_vin_from_image(pil_img):
+    api_key = get_secret("GEMINI_API_KEY")
+    if not api_key:
+        raise Exception("Missing GEMINI_API_KEY in environment or Streamlit Secrets.")
+    client = genai.Client(api_key=api_key)
+    img_rgb = pil_img.copy().convert("RGB")
+    img_rgb.thumbnail((1100, 1100))
+    prompt = (
+        "Extract the 17-character Vehicle Identification Number (VIN) from this photo "
+        "(windshield sticker, door jamb label, or barcode text). Also decode its standard year, make, and model if recognizable. "
+        'Return ONLY valid JSON with keys: {"vin": "", "year": "", "make": "", "model": "", "trim": ""}.'
+    )
+
+    candidate_models = []
+    try:
+        for m in client.models.list():
+            name = getattr(m, "name", "")
+            methods = getattr(m, "supported_generation_methods", []) or []
+            if "gemini" in name.lower() and (not methods or "generateContent" in methods):
+                if not any(x in name.lower() for x in ["embedding", "aqa", "imagen", "veo", "tts", "audio", "robotics", "computer-use"]):
+                    candidate_models.append(name.replace("models/", ""))
+    except Exception:
+        pass
+
+    priority = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-flash-latest"]
+    ordered = [m for m in priority if m in candidate_models] + [m for m in candidate_models if m not in priority]
+    if not ordered:
+        ordered = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"]
+
+    last_err = None
+    for model_name in ordered[:5]:
+        try:
+            resp = client.models.generate_content(model=model_name, contents=[img_rgb, prompt])
+            raw = resp.text.strip()
+            m = re.search(r"\{.*\}", raw, re.DOTALL)
+            parsed = json.loads(m.group(0)) if m else {}
+            vin_val = re.sub(r"[^A-HJ-NPR-Z0-9]", "", str(parsed.get("vin", "")).upper())
+            if len(vin_val) == 17:
+                nhtsa = decode_vin_nhtsa(vin_val)
+                return {
+                    "vin": vin_val,
+                    "year": parsed.get("year") or nhtsa.get("year", ""),
+                    "make": parsed.get("make") or nhtsa.get("make", ""),
+                    "model": parsed.get("model") or nhtsa.get("model", ""),
+                    "trim": parsed.get("trim") or nhtsa.get("trim", ""),
+                }
+            return parsed
+        except Exception as ex:
+            last_err = f"[{model_name}] {ex}"
+            continue
+    raise Exception(f"All Gemini vision models failed. Last error: {last_err}")
+
+def build_receipt_html(row, agency_name="ABOSI CAR RENTALS") -> str:
+    days = int(row["Days"] or 1)
+    rate = float(row["Daily_Rate"] or 0.0)
+    total = days * rate
+    receipt_no = f"REC-{datetime.datetime.now().strftime('%y%m%d')}-{str(row['VIN'])[-6:]}"
+    lines = [
+        "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>ABOSI CAR RENTALS Receipt</title>",
+        "<style>",
+        "body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#0f172a;margin:0;padding:24px;background:#f8fafc}",
+        ".receipt{max-width:620px;margin:auto;background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:28px 32px}",
+        ".hdr{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0f172a;padding-bottom:12px;margin-bottom:18px}",
+        ".badge{background:#dcfce7;color:#166534;padding:4px 10px;border-radius:999px;font-size:0.78rem;font-weight:700}",
+        "table{width:100%;border-collapse:collapse;margin:14px 0}",
+        "th,td{text-align:left;padding:9px 6px;border-bottom:1px solid #e2e8f0;font-size:0.92rem}",
+        "th{color:#475569;width:42%}",
+        ".total-box{background:#f1f5f9;padding:14px 16px;border-radius:8px;display:flex;justify-content:space-between;font-size:1.1rem;font-weight:800;margin-top:14px}",
+        ".sig{margin-top:28px;display:flex;justify-content:space-between;gap:24px;font-size:0.82rem;color:#475569}",
+        ".sig div{flex:1;border-top:1px solid #94a3b8;padding-top:6px}",
+        ".print-bar{text-align:right;max-width:620px;margin:0 auto 12px auto}",
+        ".print-btn{background:#0284c7;color:#fff;border:none;padding:8px 16px;border-radius:6px;font-weight:700;cursor:pointer}",
+        "@media print{body{background:#fff;padding:0}.print-bar{display:none}.receipt{border:none}}",
+        "</style></head><body>",
+        "<div class='print-bar'><button class='print-btn' onclick='window.print()'>Print / Save PDF Receipt</button></div>",
+        f"<div class='receipt'><div class='hdr'><div><h2 style='margin:0'>{agency_name}</h2>",
+        "<div style='font-size:0.82rem;color:#64748b'>Official Vehicle Rental Agreement & Receipt</div></div>",
+        "<span class='badge'>ACTIVE RENTAL</span></div><table>",
+        f"<tr><th>Receipt Number</th><td><strong>{receipt_no}</strong></td></tr>",
+        f"<tr><th>Renter Full Name</th><td><strong>{row['Renter'] or 'Walk-In Customer'}</strong></td></tr>",
+        f"<tr><th>Vehicle</th><td>{row['Year']} {row['Make']} {row['Model']} {row['Trim']} ({row['Color'] or 'Standard'})</td></tr>",
+        f"<tr><th>VIN / License Plate</th><td>{row['VIN']} | Plate: <strong>{row['Plate'] or 'N/A'}</strong></td></tr>",
+        f"<tr><th>Odometer at Check-Out</th><td>{int(row['Mileage'] or 0):,} miles</td></tr>",
+        f"<tr><th>Check-Out Date</th><td>{row['Checkout_Date'] or datetime.date.today()}</td></tr>",
+        f"<tr><th>Rental Duration</th><td><strong>{days} Day(s)</strong></td></tr>",
+        f"<tr><th>Expected Return Date</th><td><strong>{row['Expected_Return'] or 'TBD'}</strong></td></tr>",
+        f"<tr><th>Daily Rate</th><td>${rate:,.2f} / day</td></tr></table>",
+        f"<div class='total-box'><span>TOTAL ESTIMATED RENTAL DUE</span><span>${total:,.2f}</span></div>",
+        f"<p style='font-size:0.8rem;color:#64748b;margin-top:14px'>Notes: {row['Notes'] or 'Vehicle inspected at check-out.'}</p>",
+        "<div class='sig'><div>Renter Signature & Date</div><div>ABOSI CAR RENTALS Agent Signature & Date</div></div>",
+        "</div></body></html>",
+    ]
+    return "".join(lines)
+
+init_db()
+
+st.title("🚗 ABOSI CAR RENTALS • Fleet Command & Analytics")
+if USE_POSTGRES:
     st.success("🟢 Connected to Persistent Cloud PostgreSQL Database (Data saved permanently across devices)")
 else:
     diag = []
