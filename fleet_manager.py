@@ -331,6 +331,136 @@ tab_add, tab_checkout, tab_receipt = st.tabs([
     "🔑 Rental Check-Out / Return & Updates",
     "🧾 Printable Rental Receipt",
 ])
+
+with tab_add:
+    for k in ["prefill_vin", "prefill_year", "prefill_make", "prefill_model", "prefill_trim"]:
+        if k not in st.session_state:
+            st.session_state[k] = ""
+
+    if st.session_state.get("last_save_msg"):
+        st.success(st.session_state.pop("last_save_msg"))
+
+    scan_col, form_col = st.columns([1, 1.35])
+    with scan_col:
+        st.markdown("#### 1. Scan VIN Photo (iPhone Camera or Upload)")
+        auto_save_scan = st.checkbox("⚡ Auto-Save Immediately on Scan", value=True, key="auto_save_chk")
+        cam_photo = st.camera_input("📸 Snap VIN Sticker with Camera", key="vin_cam")
+        uploaded_files = st.file_uploader(
+            "Or Upload VIN Photo(s) (HEIC / JPG / PNG)",
+            type=["jpg", "jpeg", "png", "webp", "heic", "heif"],
+            accept_multiple_files=True,
+            key="vin_uploader",
+        )
+
+        if st.button("🔍 Scan & Decode VIN(s) Now", type="primary", use_container_width=True, key="btn_run_scan"):
+            images_to_scan = []
+            if cam_photo is not None:
+                images_to_scan.append(("Camera_Snap.jpg", cam_photo))
+            if uploaded_files:
+                for f in uploaded_files:
+                    images_to_scan.append((f.name, f))
+
+            if not images_to_scan:
+                st.warning("⚠️ Please snap a photo or upload an image first, then click Scan.")
+            else:
+                saved_msgs = []
+                for fname, img_file in images_to_scan:
+                    try:
+                        with st.spinner(f"Reading VIN from {fname}..."):
+                            img_file.seek(0)
+                            extracted = extract_vin_from_image(Image.open(img_file))
+                            v_vin = re.sub(r"[^A-HJ-NPR-Z0-9]", "", str(extracted.get("vin", "")).upper())
+                            v_year = str(extracted.get("year", "")).strip()
+                            v_make = str(extracted.get("make", "")).strip()
+                            v_model = str(extracted.get("model", "")).strip()
+                            v_trim = str(extracted.get("trim", "")).strip()
+
+                            st.session_state["prefill_vin"] = v_vin
+                            st.session_state["prefill_year"] = v_year
+                            st.session_state["prefill_make"] = v_make
+                            st.session_state["prefill_model"] = v_model
+                            st.session_state["prefill_trim"] = v_trim
+
+                            if auto_save_scan and len(v_vin) >= 5:
+                                upsert_vehicle(
+                                    v_vin, v_year, v_make or "Unknown", v_model or "Unknown", v_trim,
+                                    "", "", 0, "Available", 55.0, "", 0, "", "", f"Scanned from {fname}"
+                                )
+                                saved_msgs.append(f"{v_year} {v_make} {v_model} ({v_vin})")
+                            elif len(v_vin) >= 5:
+                                st.info(f"Decoded {v_vin} — review on the right and click Save Vehicle.")
+                            else:
+                                st.warning(f"Could not read a valid VIN from {fname}. Try closer lighting or enter manually.")
+                    except Exception as ex:
+                        st.error(f"Scan error on {fname}: {ex}")
+                if saved_msgs:
+                    st.session_state["last_save_msg"] = f"✅ SAVED TO CLOUD DB: {', '.join(saved_msgs)}"
+                    st.rerun()
+
+    with form_col:
+        st.markdown("#### 2. Manual Entry or Edit Vehicle")
+        with st.form("manual_vehicle_form", clear_on_submit=False):
+            r1a, r1b, r1c = st.columns([2, 1, 1.2])
+            vin_in = r1a.text_input("VIN (17 Characters)*", value=st.session_state["prefill_vin"])
+            year_in = r1b.text_input("Year", value=st.session_state["prefill_year"])
+            plate_in = r1c.text_input("License Plate", placeholder="ABC-1234")
+
+            r2a, r2b, r2c, r2d = st.columns(4)
+            make_in = r2a.text_input("Make*", value=st.session_state["prefill_make"])
+            model_in = r2b.text_input("Model*", value=st.session_state["prefill_model"])
+            trim_in = r2c.text_input("Trim", value=st.session_state["prefill_trim"])
+            color_in = r2d.text_input("Color")
+
+            r3a, r3b, r3c = st.columns(3)
+            mileage_in = r3a.number_input("Mileage", min_value=0, step=100, value=0)
+            status_in = r3b.selectbox("Initial Status", ["Available", "Rented", "Maintenance"])
+            rate_in = r3c.number_input("Daily Rate ($)", min_value=0.0, step=5.0, value=55.0)
+
+            r4a, r4b, r4c = st.columns(3)
+            renter_in = r4a.text_input("Renter Name (if Rented)")
+            days_in = r4b.number_input("Duration (Days)", min_value=1, max_value=365, value=3)
+            chk_in = r4c.date_input("Check-Out Date", value=datetime.date.today())
+
+            notes_in = st.text_input("Notes (tires, oil service due, damage notes, etc.)")
+
+            b_decode, b_save = st.columns([1, 2])
+            decode_clicked = b_decode.form_submit_button("🔎 Lookup VIN (NHTSA)", use_container_width=True)
+            save_clicked = b_save.form_submit_button("💾 Save Vehicle to Database", type="primary", use_container_width=True)
+
+            if decode_clicked:
+                clean_v = re.sub(r"[^A-HJ-NPR-Z0-9]", "", vin_in.upper())
+                if len(clean_v) != 17:
+                    st.error("Enter a full 17-character VIN first to look up via NHTSA.")
+                else:
+                    info = decode_vin_nhtsa(clean_v)
+                    st.session_state["prefill_vin"] = clean_v
+                    st.session_state["prefill_year"] = info.get("year", "") or year_in
+                    st.session_state["prefill_make"] = info.get("make", "") or make_in
+                    st.session_state["prefill_model"] = info.get("model", "") or model_in
+                    st.session_state["prefill_trim"] = info.get("trim", "") or trim_in
+                    st.rerun()
+
+            if save_clicked:
+                clean_v = re.sub(r"[^A-HJ-NPR-Z0-9]", "", vin_in.upper())
+                if len(clean_v) < 5 or not make_in.strip() or not model_in.strip():
+                    st.error("Please enter a valid VIN (at least 5 characters), Make, and Model.")
+                else:
+                    try:
+                        exp_ret = (chk_in + datetime.timedelta(days=int(days_in))).strftime("%Y-%m-%d") if status_in == "Rented" else ""
+                        chk_str = chk_in.strftime("%Y-%m-%d") if status_in == "Rented" else ""
+                        upsert_vehicle(
+                            clean_v, year_in, make_in, model_in, trim_in, color_in,
+                            plate_in, mileage_in, status_in, rate_in, renter_in, days_in, chk_str, exp_ret, notes_in
+                        )
+                        for k in ["prefill_vin", "prefill_year", "prefill_make", "prefill_model", "prefill_trim"]:
+                            st.session_state[k] = ""
+                        st.session_state["last_save_msg"] = f"✅ SAVED TO CLOUD DB: {year_in} {make_in} {model_in} ({clean_v})"
+                        st.rerun()
+                    except Exception as ex:
+                        st.error(f"Database save error: {ex}")
+
+df = load_fleet_df()
+
 total_cars = len(df)
 avail_cars = int((df["Status"] == "Available").sum()) if total_cars else 0
 rented_cars = int((df["Status"] == "Rented").sum()) if total_cars else 0
