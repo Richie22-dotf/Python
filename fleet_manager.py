@@ -388,35 +388,62 @@ with tab_receipt:
         components.html(receipt_html, height=620, scrolling=True)
 
 with tab_add:
+    for k in ["vin_in", "year_in", "make_in", "model_in", "trim_in"]:
+        if k not in st.session_state:
+            st.session_state[k] = ""
+
     scan_col, form_col = st.columns([1, 1.4])
     with scan_col:
-        st.markdown("#### Optional AI VIN Scanner")
-        uploaded = st.file_uploader("Upload VIN Sticker / Door Jamb Photo", type=["jpg", "jpeg", "png", "webp"])
-        if uploaded and st.button("Extract VIN with Gemini AI", use_container_width=True):
-            try:
-                with st.spinner("Scanning VIN & decoding vehicle..."):
-                    extracted = extract_vin_from_image(Image.open(uploaded))
-                    st.session_state["prefill_vin"] = extracted.get("vin", "")
-                    st.session_state["prefill_year"] = extracted.get("year", "")
-                    st.session_state["prefill_make"] = extracted.get("make", "")
-                    st.session_state["prefill_model"] = extracted.get("model", "")
-                    st.session_state["prefill_trim"] = extracted.get("trim", "")
-                    st.success(f"Decoded VIN: {st.session_state['prefill_vin']}")
-            except Exception as ex:
-                st.error(f"Scan failed: {ex}")
+        st.markdown("#### AI VIN Scanner (Single or Batch)")
+        auto_save_scan = st.checkbox("⚡ Auto-Save to Database Immediately on Scan", value=True, help="Automatically saves each scanned vehicle into fleet_inventory.db right after Gemini decodes the VIN.")
+        uploaded_files = st.file_uploader("Upload VIN Sticker / Door Jamb Photo(s)", type=["jpg", "jpeg", "png", "webp"], accept_multiple_files=True)
+        if uploaded_files and st.button("🔍 Scan & Decode VIN(s) with Gemini AI", type="primary", use_container_width=True):
+            saved_count = 0
+            for up_file in uploaded_files:
+                try:
+                    with st.spinner(f"Scanning {up_file.name}..."):
+                        extracted = extract_vin_from_image(Image.open(up_file))
+                        v_vin = str(extracted.get("vin", "")).strip().upper()
+                        v_year = str(extracted.get("year", "")).strip()
+                        v_make = str(extracted.get("make", "")).strip()
+                        v_model = str(extracted.get("model", "")).strip()
+                        v_trim = str(extracted.get("trim", "")).strip()
+
+                        st.session_state["vin_in"] = v_vin
+                        st.session_state["year_in"] = v_year
+                        st.session_state["make_in"] = v_make
+                        st.session_state["model_in"] = v_model
+                        st.session_state["trim_in"] = v_trim
+
+                        if auto_save_scan and len(v_vin) >= 5:
+                            upsert_vehicle(
+                                v_vin, v_year, v_make or "Unknown", v_model or "Unknown", v_trim,
+                                "", "", 0, "Available", 55.0, "", 0, "", "", f"Scanned from {up_file.name}"
+                            )
+                            saved_count += 1
+                            st.success(f"✅ Scanned & Saved: {v_year} {v_make} {v_model} ({v_vin})")
+                        elif len(v_vin) >= 5:
+                            st.info(f"Decoded {v_vin} — review details on the right and click Save.")
+                        else:
+                            st.warning(f"Could not read a valid VIN from {up_file.name}. Try a clearer photo or enter manually.")
+                except Exception as ex:
+                    st.error(f"Scan failed for {up_file.name}: {ex}")
+            if saved_count > 0:
+                st.toast(f"Saved {saved_count} vehicle(s) to database!")
+                st.rerun()
 
     with form_col:
-        st.markdown("#### Add New Vehicle to Fleet")
+        st.markdown("#### Vehicle Record Details (Manual Edit or Save)")
         with st.form("vehicle_form", clear_on_submit=False):
             r1a, r1b, r1c = st.columns([2, 1, 1.2])
-            vin_in = r1a.text_input("VIN (17 Characters)*", value=st.session_state.get("prefill_vin", ""))
-            year_in = r1b.text_input("Year", value=st.session_state.get("prefill_year", ""))
+            vin_in = r1a.text_input("VIN (17 Characters)*", key="vin_in")
+            year_in = r1b.text_input("Year", key="year_in")
             plate_in = r1c.text_input("License Plate", placeholder="ABC-1234")
 
             r2a, r2b, r2c, r2d = st.columns(4)
-            make_in = r2a.text_input("Make*", value=st.session_state.get("prefill_make", ""))
-            model_in = r2b.text_input("Model*", value=st.session_state.get("prefill_model", ""))
-            trim_in = r2c.text_input("Trim", value=st.session_state.get("prefill_trim", ""))
+            make_in = r2a.text_input("Make*", key="make_in")
+            model_in = r2b.text_input("Model*", key="model_in")
+            trim_in = r2c.text_input("Trim", key="trim_in")
             color_in = r2d.text_input("Color")
 
             r3a, r3b, r3c = st.columns(3)
@@ -430,7 +457,7 @@ with tab_add:
             chk_in = r4c.date_input("Check-Out Date", value=datetime.date.today())
 
             notes_in = st.text_input("Notes (tires, oil service due, damage notes, etc.)")
-            submitted = st.form_submit_button("💾 Save Vehicle to Database", type="primary", use_container_width=True)
+            submitted = st.form_submit_button("💾 Save / Update Vehicle in Database", type="primary", use_container_width=True)
             if submitted:
                 if len(vin_in.strip()) < 5 or not make_in.strip() or not model_in.strip():
                     st.error("Please provide at least a valid VIN, Make, and Model.")
