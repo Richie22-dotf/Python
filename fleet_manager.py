@@ -300,7 +300,12 @@ st.title("🚗 ABOSI CAR RENTALS • Fleet Command & Analytics")
 if USE_POSTGRES:
     st.success("🟢 Connected to Persistent Cloud PostgreSQL Database (Data saved permanently across devices)")
 else:
-    st.warning("🟡 Running on Local SQLite (`fleet_inventory.db`). Note: On Streamlit Cloud, add `DATABASE_URL` in Secrets so data persists permanently.")
+    diag = []
+    if not DATABASE_URL:
+        diag.append("DATABASE_URL secret not found or empty")
+    if psycopg2 is None:
+        diag.append("psycopg2-binary not installed yet")
+    st.warning(f"🟡 Running on Local SQLite ({', '.join(diag) or 'fallback'}).")
 
 tab_add, tab_checkout, tab_receipt = st.tabs([
     "➕ Scan / Add Vehicle (iPhone Ready)",
