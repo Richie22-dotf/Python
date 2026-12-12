@@ -13,3 +13,4 @@ TASKORD_*.txt
 FRAGORD_*.docx
 FRAGORD_*.txt
 .DS_Store
+.streamlit/
