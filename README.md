@@ -69,3 +69,10 @@ A full-stack, mobile-ready fleet inventory, rental tracking, and receipt generat
 * **iPhone Camera & Batch HEIC VIN Scanner:** Supports live mobile camera capture (`st.camera_input`) and multi-photo `.HEIC`/`.JPG`/`.PNG` uploads (`pillow-heif`), pairing **Gemini 2.5 Flash Vision** with the official **NHTSA vPIC Vehicle API** to decode and auto-save 17-character VINs.
 * **Interactive Altair Visual Telemetry:** Displays executive KPIs (Total Fleet, Utilization %, Daily Run Rate, Open Contract Value) alongside interactive **Altair** donut and stacked bar charts breaking down fleet status, make distribution, and daily revenue potential.
 * **Seamless Search, Check-In/Out & Printable Receipts:** Instant filtering across full or partial VINs, license plates, makes/models, and active renters, plus automated return-date calculations and print/PDF-ready **ABOSI CAR RENTALS** customer rental receipts.
+
+### 🥂 Fointein AI Cigar Sommelier & Digital Humidor (`mobile_cigar_app.py` & `fointein_flet.py`)
+A cross-platform AI cigar recognition, tasting journal, and cloud-synced digital humidor built with **Python**, **Streamlit**, **Flet**, **Supabase PostgreSQL**, **SQLite**, **Pillow / pillow-heif**, and **Google Gemini 2.5 Flash Vision**.
+
+* **Multimodal Cigar Band & Wrapper Telemetry:** Extracts brand, blend, origin, **Shape / Vitola**, **Wrapper Color**, wrapper/binder/filler leaves, body strength (`0–100`), tasting notes, lounge pairings, and **Est. Retail Price** directly from camera snaps or `.HEIC` uploads.
+* **Persistent Cloud & Local Digital Humidor:** Dual-engine **Supabase PostgreSQL** + **SQLite (`fointein_humidor.db`)** inventory tracking stick counts (`+1` / `-1 Smoked`), **1–5 Star Ratings**, personal lounge notes, and one-click CSV ledger export.
+* **AI Sommelier "Pick From My Humidor" Engine:** Recommends the ideal in-stock cigar from your personal collection based on your drink pairing and available smoke window.
