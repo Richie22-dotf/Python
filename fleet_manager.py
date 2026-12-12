@@ -325,6 +325,12 @@ else:
     st.warning(f"🟡 Local SQLite Mode — {' | '.join(diag) or 'fallback'}")
 
 df = load_fleet_df()
+
+tab_add, tab_checkout, tab_receipt = st.tabs([
+    "➕ Scan / Add Vehicle (iPhone Ready)",
+    "🔑 Rental Check-Out / Return & Updates",
+    "🧾 Printable Rental Receipt",
+])
 total_cars = len(df)
 avail_cars = int((df["Status"] == "Available").sum()) if total_cars else 0
 rented_cars = int((df["Status"] == "Rented").sum()) if total_cars else 0
