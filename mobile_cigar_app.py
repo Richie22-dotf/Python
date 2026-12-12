@@ -25,12 +25,16 @@ st.set_page_config(page_title="Fointein AI Cigar Sommelier", page_icon="🍂", l
 
 def get_humidor_secret(key: str) -> str:
     val = ""
+    try:
+        if key in st.secrets:
+            val = str(st.secrets[key]).strip()
+    except Exception:
+        pass
     if not val:
-        try:
-            if key in st.secrets:
-                val = str(st.secrets[key]).strip()
-        except Exception:
-            pass
+        env_v = os.environ.get(key, "").strip()
+        if key == "GEMINI_API_KEY" and not env_v.startswith("AIza"):
+            env_v = ""
+        val = env_v
     return val.strip().strip("'").strip('"')
 
 RAW_H_DB = get_humidor_secret("DATABASE_URL")
