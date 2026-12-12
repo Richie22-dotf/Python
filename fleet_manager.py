@@ -324,6 +324,7 @@ else:
         diag.append("psycopg2-binary not installed")
     st.warning(f"🟡 Local SQLite Mode — {' | '.join(diag) or 'fallback'}")
 
+df = load_fleet_df()
 total_cars = len(df)
 avail_cars = int((df["Status"] == "Available").sum()) if total_cars else 0
 rented_cars = int((df["Status"] == "Rented").sum()) if total_cars else 0
