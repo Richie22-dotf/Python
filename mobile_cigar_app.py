@@ -77,10 +77,7 @@ def _ensure_humidor_schema(conn):
         """
     )
     for col_name in ["price_range", "wrapper_color", "shape_vitola"]:
-        try:
-            c.execute(f"ALTER TABLE fointein_humidor ADD COLUMN {col_name} TEXT DEFAULT ''")
-        except Exception:
-            pass
+        c.execute(f"ALTER TABLE fointein_humidor ADD COLUMN IF NOT EXISTS {col_name} TEXT DEFAULT ''")
     conn.commit()
 
 def get_humidor_conn():
