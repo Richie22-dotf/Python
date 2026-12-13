@@ -237,10 +237,10 @@ def extract_vin_from_image(pil_img):
     except Exception:
         pass
 
-    priority = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-flash-latest"]
+    priority = ["gemini-3.5-flash-lite", "gemini-3.5-flash-lite-lite", "gemini-2.0-flash", "gemini-flash-latest"]
     ordered = [m for m in priority if m in candidate_models] + [m for m in candidate_models if m not in priority]
     if not ordered:
-        ordered = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"]
+        ordered = ["gemini-3.5-flash-lite", "gemini-2.0-flash", "gemini-flash-latest"]
 
     last_err = None
     for model_name in ordered[:5]:

@@ -418,7 +418,7 @@ with tab_humidor:
                     client = genai.Client(api_key=api_key)
                     inv_summary = json.dumps({k: {"brand": v["brand"], "wrapper": v["wrapper"], "strength": v["strength_label"], "notes": v["notes"], "qty": v["qty"], "rating": v["rating"]} for k, v in in_stock.items()})
                     prompt = f"You are a master cigar sommelier. Pick the single best cigar from the user's current in-stock humidor for a {time_choice} session paired with {drink_choice}. Explain why in 3 concise bullet points.\n\nIn-Stock Humidor:\n{inv_summary}"
-                    rec = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+                    rec = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
                     st.markdown(f"<div class='cigar-card'>{rec.text}</div>", unsafe_allow_html=True)
 
         st.markdown("### 📋 Full Humidor Ledger")

@@ -263,7 +263,26 @@ with tab_ask:
                             f"Retrieved Excerpts:\n{context_block}\n\nQuestion: {question.strip()}"
                         )
                         client = genai.Client(api_key=api_key)
-                        ans = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+                        candidates = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash-lite"]
+                        try:
+                            live = [
+                                m.name.replace("models/", "") for m in client.models.list()
+                                if "gemini" in m.name.lower() and not any(x in m.name.lower() for x in ["embedding", "audio", "tts", "imagen", "veo", "aqa"])
+                            ]
+                            candidates = [m for m in candidates if m in live] + [m for m in live if m not in candidates]
+                        except Exception:
+                            pass
+                        ans = None
+                        last_err = None
+                        for m_id in candidates[:4]:
+                            try:
+                                ans = client.models.generate_content(model=m_id, contents=prompt)
+                                if ans and ans.text:
+                                    break
+                            except Exception as ex:
+                                last_err = ex
+                        if not ans or not ans.text:
+                            raise Exception(f"Model call failed: {last_err}")
                         st.markdown("### 💡 Grounded Answer")
                         st.markdown(ans.text)
                 else:
