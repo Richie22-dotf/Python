@@ -225,4 +225,125 @@ def hybrid_retrieve(query: str, api_key: str, top_k: int = 6) -> list[dict]:
     scored.sort(key=lambda x: x["score"], reverse=True)
     return scored[:top_k]
 
+# --- UI ---
+conn = get_conn()
+docs_df = pd.read_sql_query("SELECT doc_id AS ID, title AS Title, category AS Category, chunk_count AS Chunks, created_at AS Added FROM documents ORDER BY doc_id DESC", conn)
+total_chunks = conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
+conn.close()
 
+api_key = get_gemini_key()
+
+st.title("🧠 Local AI Second Brain • Hybrid RAG Vault")
+st.caption("SQLite3 (`second_brain.db`) • FTS5 Full-Text Search + `gemini-embedding-001` Vector Cosine Similarity")
+
+m1, m2, m3, m4 = st.columns(4)
+m1.metric("Documents Indexed", len(docs_df))
+m2.metric("Knowledge Chunks", total_chunks)
+m3.metric("Search Engine", "FTS5 + Vector")
+m4.metric("Gemini AI Status", "🟢 Ready" if api_key else "🟡 Offline FTS5 Only")
+
+tab_ask, tab_ingest, tab_vault = st.tabs([
+    "💬 Ask Your Second Brain",
+    "📥 Ingest PDFs, Docs & Notes",
+    "🗄️ Manage Knowledge Vault",
+])
+
+with tab_ask:
+    question = st.text_input("Ask a question across all your ingested documents and notes:", placeholder="e.g., How does a platoon leader conduct an ambush or react to contact?")
+    top_k = st.slider("Context Chunks to Retrieve", min_value=2, max_value=10, value=6)
+    if st.button("🔍 Search & Synthesize Answer", type="primary", use_container_width=True) and question.strip():
+        if total_chunks == 0:
+            st.warning("Your Second Brain is empty! Upload a PDF, Word doc, or note in the 'Ingest' tab first.")
+        else:
+            with st.spinner("Running Hybrid FTS5 + Vector Cosine Search..."):
+                hits = hybrid_retrieve(question.strip(), api_key, top_k=top_k)
+
+            if not hits or hits[0]["score"] <= 0:
+                st.info("No matching passages found in your knowledge vault for that query.")
+            else:
+                if api_key:
+                    with st.spinner("Synthesizing grounded answer with Gemini..."):
+                        context_block = "\n\n".join(
+                            f"[Source: {h['title']} | Chunk #{h['chunk_index']}]\n{h['content']}" for h in hits
+                        )
+                        prompt = (
+                            "You are the user's personal AI Second Brain. Answer the question using ONLY the retrieved excerpts below. "
+                            "Cite your sources inline as [Source: Document Title]. If the excerpts do not contain the answer, say so clearly.\n\n"
+                            f"Retrieved Excerpts:\n{context_block}\n\nQuestion: {question.strip()}"
+                        )
+                        client = genai.Client(api_key=api_key)
+                        candidates = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash-lite"]
+                        try:
+                            live = [
+                                m.name.replace("models/", "") for m in client.models.list()
+                                if "gemini" in m.name.lower() and not any(x in m.name.lower() for x in ["embedding", "audio", "tts", "imagen", "veo", "aqa"])
+                            ]
+                            candidates = [m for m in candidates if m in live] + [m for m in live if m not in candidates]
+                        except Exception:
+                            pass
+                        ans = None
+                        last_err = None
+                        for m_id in candidates[:4]:
+                            try:
+                                ans = client.models.generate_content(model=m_id, contents=prompt)
+                                if ans and ans.text:
+                                    break
+                            except Exception as ex:
+                                last_err = ex
+                        if not ans or not ans.text:
+                            st.error(f"Model call failed: {last_err}")
+                        else:
+                            st.markdown("### 💡 Grounded Answer")
+                            st.markdown(ans.text)
+                else:
+                    st.warning("GEMINI_API_KEY not found — showing top keyword matches from SQLite FTS5:")
+
+                st.markdown("### 📚 Retrieved Source Excerpts (Transparent RAG Audit)")
+                for h in hits:
+                    with st.expander(f"📄 {h['title']} (Chunk #{h['chunk_index']}) — Match Score: {h['score']} (Vector: {h['sem_score']} | Keyword: {h['kw_score']})"):
+                        st.write(h["content"])
+
+with tab_ingest:
+    c_left, c_right = st.columns(2)
+    with c_left:
+        st.markdown("#### Upload Documents (PDF, DOCX, TXT, MD)")
+        doc_cat = st.selectbox("Category Tag", ["General", "Doctrine / SOPs", "Business / Fleet", "Tech / Code", "Personal Notes"])
+        up_files = st.file_uploader("Select File(s)", type=["pdf", "docx", "txt", "md", "py"], accept_multiple_files=True)
+        if up_files and st.button("⚡ Index File(s) into Second Brain", type="primary", use_container_width=True):
+            for uf in up_files:
+                try:
+                    with st.spinner(f"Chunking & embedding {uf.name}..."):
+                        text_content = extract_file_text(uf)
+                        count = ingest_document(uf.name, doc_cat, text_content, api_key)
+                        st.success(f"✅ Indexed {uf.name} ({count} chunks stored in second_brain.db)")
+                except Exception as ex:
+                    st.error(f"Failed on {uf.name}: {ex}")
+
+    with c_right:
+        st.markdown("#### Quick Brain Dump / Note")
+        note_title = st.text_input("Note Title*", placeholder="e.g., ABOSI Rental Damage Policy")
+        note_cat = st.selectbox("Note Category", ["Personal Notes", "Business / Fleet", "Doctrine / SOPs", "Tech / Code", "General"])
+        note_body = st.text_area("Paste or Write Knowledge Note*", height=180, placeholder="Write procedures, ideas, meeting notes, or reference checklists...")
+        if st.button("💾 Save Note to Second Brain", use_container_width=True):
+            if not note_title.strip() or not note_body.strip():
+                st.error("Provide both a Note Title and Note Content.")
+            else:
+                try:
+                    with st.spinner("Embedding note into SQLite..."):
+                        count = ingest_document(note_title.strip(), note_cat, note_body.strip(), api_key)
+                        st.success(f"✅ Saved {note_title.strip()} ({count} chunks)!")
+                except Exception as ex:
+                    st.error(f"Error saving note: {ex}")
+
+with tab_vault:
+    if docs_df.empty:
+        st.info("No documents stored yet.")
+    else:
+        st.dataframe(docs_df, use_container_width=True, hide_index=True)
+        del_options = {f"{row['Title']} ({row['Chunks']} chunks)": (int(row["ID"]), row["Title"]) for _, row in docs_df.iterrows()}
+        chosen_del = st.selectbox("Select Document to Remove", list(del_options.keys()))
+        if st.button("🗑️ Delete Selected Document from Vault"):
+            did, dtitle = del_options[chosen_del]
+            delete_document(did, dtitle)
+            st.warning(f"Removed {dtitle} from Second Brain.")
+            st.rerun()
