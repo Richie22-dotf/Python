@@ -194,7 +194,13 @@ def cosine_sim(a: list[float], b: list[float]) -> float:
     denom = float(np.linalg.norm(va) * np.linalg.norm(vb))
     return float(np.dot(va, vb) / denom) if denom > 0 else 0.0
 
-STOP_WORDS = {"how", "does", "do", "what", "is", "are", "the", "a", "an", "to", "on", "in", "for", "of", "and", "or", "with", "by", "as", "at", "from", "that", "this", "it"}
+STOP_WORDS = {
+    "how", "does", "do", "what", "is", "are", "the", "a", "an", "to", "on", "in", "for", "of",
+    "and", "or", "with", "by", "as", "at", "from", "that", "this", "it", "when", "where", "which",
+    "platoon", "squad", "infantry", "leader", "steps", "criteria", "planning", "considerations",
+    "execution", "conducting", "conduct", "explain", "compare", "walk", "through", "exact", "three",
+    "primary", "using", "used", "each", "point", "area"
+}
 
 def hybrid_retrieve(query: str, api_key: str, top_k: int = 6) -> list[dict]:
     conn = get_conn()
@@ -204,15 +210,27 @@ def hybrid_retrieve(query: str, api_key: str, top_k: int = 6) -> list[dict]:
         conn.close()
         return []
 
-    tokens = [w for w in re.findall(r"[A-Za-z0-9]{3,}", query.lower()) if w not in STOP_WORDS]
+    all_words = [w for w in re.findall(r"[A-Za-z0-9]{3,}", query.lower())]
+    core_tokens = [w for w in all_words if w not in STOP_WORDS] or all_words
+
     fts_hits = {}
-    if tokens:
-        safe_q = " OR ".join(tokens)
+    if core_tokens:
+        # 1. Try strict AND across core tactical keywords first
+        and_q = " AND ".join(core_tokens[:4])
         try:
-            for cid, rank in c.execute("SELECT chunk_id, bm25(chunks_fts) FROM chunks_fts WHERE chunks_fts MATCH ? LIMIT 40", (safe_q,)).fetchall():
-                fts_hits[int(cid)] = 1.0 / (1.0 + abs(float(rank)))
+            for cid, rank in c.execute("SELECT chunk_id, bm25(chunks_fts) FROM chunks_fts WHERE chunks_fts MATCH ? LIMIT 40", (and_q,)).fetchall():
+                fts_hits[int(cid)] = 1.5 / (1.0 + abs(float(rank)))
         except Exception:
             pass
+        # 2. Supplement with OR if AND had fewer than 6 hits
+        if len(fts_hits) < 6:
+            or_q = " OR ".join(core_tokens)
+            try:
+                for cid, rank in c.execute("SELECT chunk_id, bm25(chunks_fts) FROM chunks_fts WHERE chunks_fts MATCH ? LIMIT 40", (or_q,)).fetchall():
+                    if int(cid) not in fts_hits:
+                        fts_hits[int(cid)] = 0.8 / (1.0 + abs(float(rank)))
+            except Exception:
+                pass
     conn.close()
 
     q_vecs = embed_texts([query], api_key) if api_key else [[]]
@@ -224,9 +242,11 @@ def hybrid_retrieve(query: str, api_key: str, top_k: int = 6) -> list[dict]:
         sem_score = cosine_sim(q_vec, emb) if q_vec and emb else 0.0
         kw_score = fts_hits.get(int(cid), 0.0)
         low_c = content.lower()
-        exact_bonus = sum(0.08 for t in tokens if t in low_c)
-        toc_penalty = 0.35 if content.count("....") >= 3 else 0.0
-        base = (0.65 * sem_score) + (0.35 * kw_score) if (q_vec and emb) else kw_score
+        # High boost for rare core terms (e.g. "ambush", "overwatch", "contact")
+        core_hits = sum(1 for t in core_tokens if t in low_c)
+        exact_bonus = 0.25 * core_hits
+        toc_penalty = 0.60 if content.count("....") >= 3 else 0.0
+        base = (0.55 * sem_score) + (0.45 * kw_score) if (q_vec and emb) else kw_score
         hybrid_score = max(0.0, base + exact_bonus - toc_penalty)
         scored.append({
             "chunk_id": cid,
@@ -241,7 +261,6 @@ def hybrid_retrieve(query: str, api_key: str, top_k: int = 6) -> list[dict]:
     scored.sort(key=lambda x: x["score"], reverse=True)
     top_hits = scored[:top_k]
 
-    # Stitch adjacent neighbor chunks (cidx - 1, cidx + 1) so multi-step procedures are never cut off
     conn = get_conn()
     c = conn.cursor()
     for h in top_hits:
@@ -249,10 +268,7 @@ def hybrid_retrieve(query: str, api_key: str, top_k: int = 6) -> list[dict]:
             "SELECT chunk_index, content FROM chunks WHERE title = ? AND chunk_index IN (?, ?, ?) ORDER BY chunk_index ASC",
             (h["title"], h["chunk_index"] - 1, h["chunk_index"], h["chunk_index"] + 1),
         ).fetchall()
-        if neighbors:
-            h["stitched_content"] = "\n\n".join(n[1] for n in neighbors)
-        else:
-            h["stitched_content"] = h["content"]
+        h["stitched_content"] = "\n\n".join(n[1] for n in neighbors) if neighbors else h["content"]
     conn.close()
     return top_hits
 
