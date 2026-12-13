@@ -81,18 +81,34 @@ def get_conn():
     conn.commit()
     return conn
 
-def chunk_text(text: str, chunk_size: int = 850, overlap: int = 150) -> list[str]:
+def chunk_text(text: str, chunk_size: int = 1200, overlap: int = 200) -> list[str]:
     cleaned = re.sub(r"\n{3,}", "\n\n", text.strip())
     if not cleaned:
         return []
+    # Split cleanly at sentence endings or paragraph breaks so words/sentences are never cut mid-word
+    units = [u.strip() for u in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\(•\])|\n\n+", cleaned) if u.strip()]
     chunks = []
-    start = 0
-    while start < len(cleaned):
-        end = start + chunk_size
-        piece = cleaned[start:end].strip()
-        if piece:
-            chunks.append(piece)
-        start += max(1, chunk_size - overlap)
+    current = []
+    curr_len = 0
+    for u in units:
+        u_len = len(u)
+        if current and curr_len + u_len + 1 > chunk_size:
+            chunks.append(" ".join(current))
+            # Keep trailing sentences up to ~overlap chars for continuity
+            overlap_buf = []
+            ov_len = 0
+            for prev in reversed(current):
+                if ov_len + len(prev) + 1 <= overlap:
+                    overlap_buf.insert(0, prev)
+                    ov_len += len(prev) + 1
+                else:
+                    break
+            current = overlap_buf
+            curr_len = ov_len
+        current.append(u)
+        curr_len += u_len + 1
+    if current:
+        chunks.append(" ".join(current))
     return chunks
 
 def extract_file_text(uploaded_file) -> str:
