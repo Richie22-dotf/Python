@@ -14,3 +14,6 @@ FRAGORD_*.docx
 FRAGORD_*.txt
 .DS_Store
 .streamlit/
+*.pyc
+build/
+dist/
