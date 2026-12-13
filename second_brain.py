@@ -81,7 +81,7 @@ def get_conn():
     conn.commit()
     return conn
 
-def chunk_text(text: str, chunk_size: int = 1200, overlap: int = 200) -> list[str]:
+def chunk_text(text: str, chunk_size: int = 2000, overlap: int = 350) -> list[str]:
     cleaned = re.sub(r"\n{3,}", "\n\n", text.strip())
     if not cleaned:
         return []
@@ -239,7 +239,22 @@ def hybrid_retrieve(query: str, api_key: str, top_k: int = 6) -> list[dict]:
         })
 
     scored.sort(key=lambda x: x["score"], reverse=True)
-    return scored[:top_k]
+    top_hits = scored[:top_k]
+
+    # Stitch adjacent neighbor chunks (cidx - 1, cidx + 1) so multi-step procedures are never cut off
+    conn = get_conn()
+    c = conn.cursor()
+    for h in top_hits:
+        neighbors = c.execute(
+            "SELECT chunk_index, content FROM chunks WHERE title = ? AND chunk_index IN (?, ?, ?) ORDER BY chunk_index ASC",
+            (h["title"], h["chunk_index"] - 1, h["chunk_index"], h["chunk_index"] + 1),
+        ).fetchall()
+        if neighbors:
+            h["stitched_content"] = "\n\n".join(n[1] for n in neighbors)
+        else:
+            h["stitched_content"] = h["content"]
+    conn.close()
+    return top_hits
 
 # --- UI ---
 conn = get_conn()
@@ -279,13 +294,16 @@ with tab_ask:
             else:
                 if api_key:
                     with st.spinner("Synthesizing grounded answer with Gemini..."):
-                        context_block = "\n\n".join(
-                            f"[Source: {h['title']} | Chunk #{h['chunk_index']}]\n{h['content']}" for h in hits
+                        context_block = "\n\n---\n\n".join(
+                            f"[Source: {h['title']} | Section/Chunk #{h['chunk_index']}]\n{h.get('stitched_content', h['content'])}" for h in hits
                         )
                         prompt = (
-                            "You are the user's personal AI Second Brain. Answer the question using ONLY the retrieved excerpts below. "
-                            "Cite your sources inline as [Source: Document Title]. If the excerpts do not contain the answer, say so clearly.\n\n"
-                            f"Retrieved Excerpts:\n{context_block}\n\nQuestion: {question.strip()}"
+                            "You are an expert Staff Officer and AI Second Brain synthesizing doctrine and reference documents. "
+                            "Using ONLY the retrieved context windows below, provide a thorough, crystal-clear, well-structured answer. "
+                            "Organize your response with bold headings, numbered sequential steps, and bulleted key details. "
+                            "Cite every section inline as [Source: Document Title, Chunk #X]. "
+                            "Only state that information is missing if none of the retrieved windows address the topic.\n\n"
+                            f"Retrieved Context Windows:\n{context_block}\n\nQuestion: {question.strip()}"
                         )
                         client = genai.Client(api_key=api_key)
                         candidates = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash-lite"]
