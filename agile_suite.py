@@ -208,6 +208,65 @@ def build_ics_calendar(events: list[dict], tz_id: str, meeting_url: str, attende
         lines.append("END:VEVENT")
     lines.append("END:VCALENDAR")
     return "\r\n".join(lines) + "\r\n"
+
+def _obs_dt(d: datetime.date) -> datetime.date:
+    return d - datetime.timedelta(days=1) if d.weekday() == 5 else (d + datetime.timedelta(days=1) if d.weekday() == 6 else d)
+
+def _nth_wd(y: int, m: int, wd: int, n: int) -> datetime.date:
+    f = datetime.date(y, m, 1)
+    return f + datetime.timedelta(days=(wd - f.weekday() + 7) % 7 + (n - 1) * 7)
+
+def _last_wd(y: int, m: int, wd: int) -> datetime.date:
+    nxt = datetime.date(y + 1, 1, 1) if m == 12 else datetime.date(y, m + 1, 1)
+    ld = nxt - datetime.timedelta(days=1)
+    return ld - datetime.timedelta(days=(ld.weekday() - wd + 7) % 7)
+
+def ensure_seeded_suite():
+    conn = get_conn()
+    if conn.execute("SELECT COUNT(*) FROM sprints").fetchone()[0] == 0:
+        cur = datetime.date(2026, 12, 16)
+        for pi_idx in range(1, 5):
+            pi_name = f"FY27 • PI {pi_idx}"
+            for sp_idx in range(1, 7):
+                s_end = cur + datetime.timedelta(days=13)
+                code = f"FY27 PI{pi_idx}-S{sp_idx} ({cur.strftime('%b %d')}–{s_end.strftime('%b %d')})"
+                conn.execute("INSERT OR IGNORE INTO sprints (pi_name, sprint_code, start_date, end_date, base_sprint_hrs) VALUES (?, ?, ?, ?, 80.0)", (pi_name, code, cur.strftime("%Y-%m-%d"), s_end.strftime("%Y-%m-%d")))
+                cur = s_end + datetime.timedelta(days=1)
+    if conn.execute("SELECT COUNT(*) FROM federal_holidays").fetchone()[0] == 0:
+        years_to_load = (2026, 2027, 2028)
+        for y in years_to_load:
+            hols = [
+                (_obs_dt(datetime.date(y, 1, 1)), "New Year's Day"),
+                (_nth_wd(y, 1, 0, 3), "Martin Luther King Jr. Day"),
+                (_nth_wd(y, 2, 0, 3), "Washington's Birthday / Presidents' Day"),
+                (_last_wd(y, 5, 0), "Memorial Day"),
+                (_obs_dt(datetime.date(y, 6, 19)), "Juneteenth National Independence Day"),
+                (_obs_dt(datetime.date(y, 7, 4)), "Independence Day"),
+                (_nth_wd(y, 9, 0, 1), "Labor Day"),
+                (_nth_wd(y, 10, 0, 2), "Columbus Day / Indigenous Peoples' Day"),
+                (_obs_dt(datetime.date(y, 11, 11)), "Veterans Day"),
+                (_nth_wd(y, 11, 3, 4), "Thanksgiving Day"),
+                (_obs_dt(datetime.date(y, 12, 25)), "Christmas Day"),
+            ]
+            for hd, hn in hols:
+                if hd.weekday() < 5:
+                    conn.execute("INSERT OR IGNORE INTO federal_holidays (holiday_date, holiday_name, hours) VALUES (?, ?, 8.0)", (hd.strftime("%Y-%m-%d"), hn))
+    if conn.execute("SELECT COUNT(*) FROM allocations").fetchone()[0] == 0:
+        sp1 = conn.execute("SELECT sprint_code FROM sprints ORDER BY start_date ASC LIMIT 1").fetchone()[0]
+        now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+        sample = [
+            ("Jordan Vance", "Tech Lead", sp1, 80.0, 0.0, 20.0, "Core Platform API", 40.0, now),
+            ("Jordan Vance", "Tech Lead", sp1, 80.0, 0.0, 20.0, "PI Planning & Architecture", 16.0, now),
+            ("Maya Lin", "Senior Engineer", sp1, 80.0, 8.0, 15.0, "Core Platform API", 36.0, now),
+            ("Maya Lin", "Senior Engineer", sp1, 80.0, 8.0, 15.0, "Telemetry Pipeline", 16.0, now),
+            ("Devon Brooks", "Data Engineer", sp1, 80.0, 0.0, 10.0, "Telemetry Pipeline", 52.0, now),
+            ("Elena Rostova", "Product Analyst", sp1, 80.0, 8.0, 15.0, "Executive Dashboard", 32.0, now),
+        ]
+        conn.executemany("INSERT INTO allocations (member_name, role, sprint, weekly_base_hrs, pto_hrs, meeting_overhead_pct, project_name, allocated_hrs, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", sample)
+    conn.commit()
+    conn.close()
+
+ensure_seeded_suite()
 conn = get_conn()
 sprints_df = pd.read_sql_query("SELECT * FROM sprints ORDER BY start_date ASC", conn)
 raw_df = pd.read_sql_query("SELECT * FROM allocations ORDER BY member_name, alloc_id", conn)
