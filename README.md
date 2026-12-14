@@ -76,3 +76,10 @@ A cross-platform AI cigar recognition, tasting journal, and cloud-synced digital
 * **Multimodal Cigar Band & Wrapper Telemetry:** Extracts brand, blend, origin, **Shape / Vitola**, **Wrapper Color**, wrapper/binder/filler leaves, body strength (`0–100`), tasting notes, lounge pairings, and **Est. Retail Price** directly from camera snaps or `.HEIC` uploads.
 * **Persistent Cloud & Local Digital Humidor:** Dual-engine **Supabase PostgreSQL** + **SQLite (`fointein_humidor.db`)** inventory tracking stick counts (`+1` / `-1 Smoked`), **1–5 Star Ratings**, personal lounge notes, and one-click CSV ledger export.
 * **AI Sommelier "Pick From My Humidor" Engine:** Recommends the ideal in-stock cigar from your personal collection based on your drink pairing and available smoke window.
+
+### 📊 Agile PI & Sprint Capacity Command (`capacity_planner.py`)
+A SAFe Program Increment (PI) and 2-week sprint capacity planning platform built with **Python**, **Streamlit**, **SQLite3**, and **Altair**, modeled around a single-source-of-truth calculation engine.
+
+* **Single-Source-of-Truth Calculation Engine:** One deterministic Python rollup engine feeds both the **Team Executive Dashboard** and the **Individual Capacity Breakdown**, guaranteeing identical utilization, bandwidth, and overload metrics across all views.
+* **4-PI × 6-Sprint (Wed → Tue) Agile Cadence:** Generates and edits 24 two-week sprints across 4 Program Increments (`FY27`+), cutting cleanly across calendar year boundaries with an interactive `st.data_editor` schedule manager.
+* **Separated US Federal Holidays & Personal PTO:** Automatically computes observed US Federal Holidays per sprint window and deducts them independently from Personal PTO and ceremony overhead, complete with live **What-If PTO & Scope Simulation** sliders and CSV exports.
