@@ -90,3 +90,10 @@ A holiday-aware Scrum ceremony generator and RFC-5545 `.ics` calendar invite bui
 * **Holiday-Aware Ceremony Mapping:** Automatically schedules Sprint Planning (Day 1 Wed), Daily Stand-Ups (weekdays), Backlog Refinement (Week 1 Mon & Week 2 Thu), Sprint Review, and Sprint Retrospective while shifting events around US Federal Holidays.
 * **Single-Sprint & Full-PI Generation:** Generates schedules for either an active 2-week sprint or an entire 6-sprint Program Increment in one click.
 * **RFC-5545 `.ics` & `.CSV` Exports:** Outputs universal `.ics` calendar bundles (Outlook, Apple Calendar, Google Calendar) with custom timezones, Teams/Zoom links, and attendee lists.
+
+### 🧠 Local AI Second Brain & Hybrid RAG Knowledge Vault (`second_brain.py`)
+A local-first personal knowledge vault and Retrieval-Augmented Generation (RAG) engine built with **Python**, **Streamlit**, **SQLite3 (`FTS5`)**, **NumPy**, **`pypdf`**, **`python-docx`**, and **Google Gemini (`gemini-embedding-001` + `gemini-3.5-flash-lite`)**.
+
+* **Hybrid Search Engine (Vector + Keyword):** Combines 50-chunk batched semantic vector cosine similarity (`gemini-embedding-001` embeddings stored in `second_brain.db`) with **SQLite FTS5** BM25 full-text search and core-token `AND` ranking for high-precision retrieval.
+* **Sentence-Boundary Chunking & Neighbor Stitching:** Splits PDFs, Word documents (`.docx`), Markdown/text files, and notes cleanly at sentence boundaries and stitches adjacent chunks (`cidx - 1`, `cidx + 1`) so multi-step procedures are never cut off.
+* **Grounded Citations & Transparent RAG Audit:** Synthesizes structured answers strictly from retrieved passages with `[Source: Title, Chunk #X]` citations and expandable chunk-level similarity scorecards.
