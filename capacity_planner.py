@@ -1,3 +1,11 @@
+if __name__=="__main__":
+    import os, sys
+    if not os.environ.get("ST_LAUNCHED"):
+        os.environ["ST_LAUNCHED"]="1"
+        from streamlit.web import cli as c
+        sys.argv=["streamlit","run",__file__,"--server.address","127.0.0.1"]
+        sys.exit(c.main())
+
 import datetime
 import os
 import sqlite3

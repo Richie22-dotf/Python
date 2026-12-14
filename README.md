@@ -83,3 +83,10 @@ A SAFe Program Increment (PI) and 2-week sprint capacity planning platform built
 * **Single-Source-of-Truth Calculation Engine:** One deterministic Python rollup engine feeds both the **Team Executive Dashboard** and the **Individual Capacity Breakdown**, guaranteeing identical utilization, bandwidth, and overload metrics across all views.
 * **4-PI × 6-Sprint (Wed → Tue) Agile Cadence:** Generates and edits 24 two-week sprints across 4 Program Increments (`FY27`+), cutting cleanly across calendar year boundaries with an interactive `st.data_editor` schedule manager.
 * **Separated US Federal Holidays & Personal PTO:** Automatically computes observed US Federal Holidays per sprint window and deducts them independently from Personal PTO and ceremony overhead, complete with live **What-If PTO & Scope Simulation** sliders and CSV exports.
+
+### 📅 Agile Scrum Ceremony Auto-Scheduler (`scrum_scheduler.py`)
+A holiday-aware Scrum ceremony generator and RFC-5545 `.ics` calendar invite builder built with **Python**, **Streamlit**, and **SQLite3**, directly integrated with the `FY27` 4-PI × 6-Sprint (Wed → Tue) cadence.
+
+* **Holiday-Aware Ceremony Mapping:** Automatically schedules Sprint Planning (Day 1 Wed), Daily Stand-Ups (weekdays), Backlog Refinement (Week 1 Mon & Week 2 Thu), Sprint Review, and Sprint Retrospective while shifting events around US Federal Holidays.
+* **Single-Sprint & Full-PI Generation:** Generates schedules for either an active 2-week sprint or an entire 6-sprint Program Increment in one click.
+* **RFC-5545 `.ics` & `.CSV` Exports:** Outputs universal `.ics` calendar bundles (Outlook, Apple Calendar, Google Calendar) with custom timezones, Teams/Zoom links, and attendee lists.
